@@ -97,7 +97,7 @@ async function createJwt(serviceAccount) {
     ['sign']
   );
   const signature = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', cryptoKey, new TextEncoder().encode(signatureInput));
-  const encodedSignature = btoa(String.fromCharCode(...new Uint8Array(signature)));
+  const encodedSignature = base64UrlEncode(String.fromCharCode(...new Uint8Array(signature)));
   return `${signatureInput}.${encodedSignature}`;
 }
 

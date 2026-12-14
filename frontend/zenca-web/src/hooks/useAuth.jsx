@@ -12,22 +12,25 @@ export const AuthProvider = ({ children }) => {
   useEffect(() => {
     let mounted = true;
 
-    // Subscribe before initialization so an auth event cannot be missed while
-    // the existing session is being restored or an anonymous session is made.
+    // Subscribe before restoring or creating a session so auth events are not missed.
     const { data: subscription } = supabase.auth.onAuthStateChange((_event, session) => {
       if (mounted) setUser(session?.user || null);
     });
 
     const initializeAuth = async () => {
+      // Local-data migration must not prevent access to emergency functionality.
       try {
-        // Migrate existing local data before relying on it during app startup.
         await encryptedStorage.migrate();
+      } catch (error) {
+        console.warn('Local data migration failed:', error);
+      }
 
+      try {
         const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
         if (sessionError) throw sessionError;
 
-        // Citizens do not need a visible sign-in step. Supabase still assigns
-        // an authenticated identity so database ownership can use auth.uid().
+        // Citizens skip visible login. Supabase still creates an authenticated
+        // identity so ownership policies can rely on auth.uid().
         if (!sessionData.session) {
           const { data, error } = await supabase.auth.signInAnonymously();
           if (error) throw error;

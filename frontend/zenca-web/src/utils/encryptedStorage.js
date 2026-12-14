@@ -2,7 +2,7 @@
 
 const ENCRYPTED_PREFIX = 'enc::';
 
-// Fixed salt and pepper (change this to a strong secret in production)
+// Legacy client-side key material. This is not a security boundary: secrets must not be stored here.
 const SALT = new TextEncoder().encode('zenca-salt-2024');
 const PEPPER = 'zenca-pepper-2024';
 
@@ -115,8 +115,8 @@ export const encryptedStorage = {
         return decrypted;
       } catch (err) {
         console.warn(`Failed to decrypt key "${key}":`, err);
-        // If decryption fails, return the raw value (maybe it's plaintext)
-        return raw;
+        // Fail closed. Do not pass unreadable ciphertext to callers as if it were plaintext.
+        throw err;
       }
     }
     // Plaintext value
@@ -127,21 +127,21 @@ export const encryptedStorage = {
    * Set an item in localStorage, encrypting it by default.
    * Pass encrypt = false to store in plaintext.
    */
-  async setItem(key, value, encrypt = true) {
+  async setItem(key, value, shouldEncrypt = true) {
     // If the key is in the plaintext list, store as is
-    if (PLAINTEXT_KEYS.includes(key) || !encrypt) {
+    if (PLAINTEXT_KEYS.includes(key) || !shouldEncrypt) {
       localStorage.setItem(key, value);
       return;
     }
 
     // Encrypt the value and store with prefix
     try {
-      const encrypted = await encrypt(value);
+      const encrypted = await encrypt(String(value));
       localStorage.setItem(key, ENCRYPTED_PREFIX + encrypted);
     } catch (err) {
       console.error(`Failed to encrypt key "${key}":`, err);
-      // Fallback: store in plaintext if encryption fails
-      localStorage.setItem(key, value);
+      // Fail closed. Never silently downgrade an encrypted write to plaintext.
+      throw err;
     }
   },
 

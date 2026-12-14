@@ -7,7 +7,7 @@ const EDGE_URL = import.meta.env.VITE_SUPABASE_EDGE_FUNCTION_URL;
  * Submit guardian application (with invite token).
  */
 export const applyGuardianWithInvite = async (formData, inviteToken) => {
-  const device_uuid = getDeviceUUID();
+  const device_uuid = await getDeviceUUID();
   // First validate the invite token
   const validateRes = await fetch(`${EDGE_URL}/validate-invite`, {
     method: 'POST',
@@ -54,7 +54,7 @@ export const applyGuardianWithInvite = async (formData, inviteToken) => {
  * Get the current guardian profile (if any).
  */
 export const getGuardianProfile = async () => {
-  const device_uuid = getDeviceUUID();
+  const device_uuid = await getDeviceUUID();
   const { data, error } = await supabase
     .from('guardians')
     .select('*')
@@ -76,7 +76,7 @@ export const isVerifiedGuardian = async () => {
  * Update guardian availability.
  */
 export const updateGuardianAvailability = async (isAvailable) => {
-  const device_uuid = getDeviceUUID();
+  const device_uuid = await getDeviceUUID();
   const { error } = await supabase
     .from('guardians')
     .update({ is_available: isAvailable, last_active: new Date().toISOString() })
@@ -89,7 +89,7 @@ export const updateGuardianAvailability = async (isAvailable) => {
  * Get guardian alerts (incoming, active, history).
  */
 export const getGuardianAlerts = async (status = null) => {
-  const device_uuid = getDeviceUUID();
+  const device_uuid = await getDeviceUUID();
   let query = supabase
     .from('guardian_alerts')
     .select('*, alerts(*)')
@@ -109,7 +109,7 @@ export const getGuardianAlerts = async (status = null) => {
  * Accept a guardian alert.
  */
 export const acceptGuardianAlert = async (guardianAlertId) => {
-  const device_uuid = getDeviceUUID();
+  const device_uuid = await getDeviceUUID();
   const res = await fetch(`${EDGE_URL}/accept-guardian`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -148,11 +148,11 @@ export const updateGuardianStatus = async (guardianAlertId, status) => {
  * Get guardian statistics (total responses, success rate, average response time).
  */
 export const getGuardianStats = async () => {
-  const device_uuid = getDeviceUUID();
+  const device_uuid = await getDeviceUUID();
   // We'll query the guardian_alerts table for stats
   const { data, error } = await supabase
     .from('guardian_alerts')
-    .select('status, created_at, accepted_at, completed_at')
+    .select('status, created_at, accepted_at, arrived_at, completed_at')
     .eq('guardian_device_uuid', device_uuid);
 
   if (error) throw error;

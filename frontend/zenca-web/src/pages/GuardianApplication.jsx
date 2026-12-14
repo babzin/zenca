@@ -32,7 +32,7 @@ export default function GuardianApplication() {
     e.preventDefault();
     setLoading(true);
     try {
-      const device_uuid = getDeviceUUID();
+      const device_uuid = await getDeviceUUID();
       const { data, error } = await supabase.from('guardian_applications').insert({
         device_uuid,
         full_name: form.fullName,

@@ -3,27 +3,15 @@ import { getDeviceUUID } from './device';
 
 const EDGE_URL = import.meta.env.VITE_SUPABASE_EDGE_FUNCTION_URL;
 
-export const uploadAlertPhoto = async (base64, device_uuid) => {
-  // We'll implement base64 upload to Supabase Storage
-  // For now, return null (no photo)
-  return null;
-};
+export const uploadAlertPhoto = async () => null;
 
 export const sendAlert = async (text, category, lat, lng, photoBase64 = null, audioBlob = null) => {
-  const device_uuid = getDeviceUUID();
+  const device_uuid = await getDeviceUUID();
 
-  // Upload photo/audio if provided
-  let photoUrl = null;
-  let audioUrl = null;
-  if (photoBase64) {
-    // Upload to Supabase Storage
-    // We'll implement later
-  }
-  if (audioBlob) {
-    // Upload audio
-  }
+  // Media upload is not implemented in this MVP yet.
+  const photoUrl = null;
+  const audioUrl = null;
 
-  // 1. Insert alert
   const { data: alert, error } = await supabase
     .from('alerts')
     .insert({
@@ -41,47 +29,51 @@ export const sendAlert = async (text, category, lat, lng, photoBase64 = null, au
 
   if (error) throw error;
 
-  // 2. Call find-guardians Edge Function
-  const findRes = await fetch(`${EDGE_URL}/find-guardians`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ lat, lng, user_device_uuid: device_uuid }),
-  });
-  if (!findRes.ok) {
-    const err = await findRes.json();
-    throw new Error(err.error || 'Failed to find guardians');
-  }
-  const { guardians } = await findRes.json();
-  if (!guardians || guardians.length === 0) {
-    // No guardians – we could fallback to SMS
-    // For now, throw
-    throw new Error('No guardians available nearby');
+  // The alert record exists from this point onward. Return a truthful delivery
+  // state instead of treating a failed matching/notification request as success.
+  if (!EDGE_URL) return { id: alert.id, status: 'matching_unavailable' };
+
+  let guardians;
+  try {
+    const findRes = await fetch(`${EDGE_URL}/find-guardians`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lat, lng, user_device_uuid: device_uuid }),
+    });
+    if (!findRes.ok) return { id: alert.id, status: 'matching_failed' };
+    const findData = await findRes.json();
+    guardians = findData.guardians;
+  } catch (error) {
+    console.warn('Guardian matching failed:', error);
+    return { id: alert.id, status: 'matching_failed' };
   }
 
-  // 3. Call notify-guardians
-  const notifyRes = await fetch(`${EDGE_URL}/notify-guardians`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      alert_id: alert.id,
-      guardians,
-      user_device_uuid: device_uuid,
-      text: text || '',
-      category,
-      photo_url: photoUrl,
-      audio_url: audioUrl,
-      lat,
-      lng,
-    }),
-  });
-  if (!notifyRes.ok) {
-    const err = await notifyRes.json();
-    // Log but don't throw – alert is already inserted
-    console.warn('Guardian notification failed:', err);
+  if (!Array.isArray(guardians) || guardians.length === 0) {
+    return { id: alert.id, status: 'no_guardians' };
   }
 
-  // 4. Return alert id
-  return alert.id;
+  try {
+    const notifyRes = await fetch(`${EDGE_URL}/notify-guardians`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        alert_id: alert.id,
+        guardians,
+        user_device_uuid: device_uuid,
+        text: text || '',
+        category,
+        photo_url: photoUrl,
+        audio_url: audioUrl,
+        lat,
+        lng,
+      }),
+    });
+    if (!notifyRes.ok) return { id: alert.id, status: 'notification_failed' };
+    return { id: alert.id, status: 'notification_requested' };
+  } catch (error) {
+    console.warn('Guardian notification request failed:', error);
+    return { id: alert.id, status: 'notification_failed' };
+  }
 };
 
 export const fetchNearbyAlerts = async (lat, lng, radius_km = 5) => {
@@ -98,33 +90,21 @@ export const fetchNearbyAlerts = async (lat, lng, radius_km = 5) => {
 };
 
 export const updateAlert = async (id, newText) => {
-  const device_uuid = getDeviceUUID();
+  const device_uuid = await getDeviceUUID();
   const { error } = await supabase
     .from('alerts')
     .update({ text: newText, updated_at: new Date().toISOString() })
     .eq('id', id)
     .eq('device_uuid', device_uuid);
   if (error) throw error;
-  // Broadcast edit via Edge Function
-  await fetch(`${EDGE_URL}/broadcast-alert`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ type: 'edit', alert: { id, text: newText } }),
-  }).catch(console.warn);
 };
 
 export const deleteAlert = async (id) => {
-  const device_uuid = getDeviceUUID();
+  const device_uuid = await getDeviceUUID();
   const { error } = await supabase
     .from('alerts')
     .update({ deleted: true })
     .eq('id', id)
     .eq('device_uuid', device_uuid);
   if (error) throw error;
-  // Broadcast delete
-  await fetch(`${EDGE_URL}/broadcast-alert`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ type: 'delete', alert: { id } }),
-  }).catch(console.warn);
 };

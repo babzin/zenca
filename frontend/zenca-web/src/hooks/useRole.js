@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { useAuth } from './useAuth';
 import { supabase } from '../services/supabase';
+import { getDeviceUUID } from '../services/device';
 
 const RoleContext = createContext();
 
@@ -19,14 +20,16 @@ export const RoleProvider = ({ children }) => {
       return;
     }
 
+    let cancelled = false;
     const fetchRoles = async () => {
       const roles = [DEFAULT_ROLE];
+      const deviceUuid = await getDeviceUUID();
 
       // Check if user is a verified guardian
       const { data: guardian, error: gError } = await supabase
         .from('guardians')
         .select('is_verified')
-        .eq('device_uuid', user.id) // In web we use user.id as device_uuid? We'll handle later.
+        .eq('device_uuid', deviceUuid)
         .single();
       if (!gError && guardian?.is_verified) {
         roles.push('guardian');
@@ -42,14 +45,14 @@ export const RoleProvider = ({ children }) => {
         roles.push('admin');
       }
 
+      if (cancelled) return;
       setAvailableRoles(roles);
       // If current role is not available, reset to default
-      if (!roles.includes(role)) {
-        setRole(DEFAULT_ROLE);
-      }
+      if (!roles.includes(role)) setRole(DEFAULT_ROLE);
     };
 
-    fetchRoles();
+    fetchRoles().catch((error) => console.error('Failed to load roles:', error));
+    return () => { cancelled = true; };
   }, [user]);
 
   const switchRole = (newRole) => {

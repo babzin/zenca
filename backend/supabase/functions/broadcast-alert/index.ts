@@ -46,7 +46,10 @@ async function sendFcm(token, title, body, data) {
       },
     }),
   });
-  if (!response.ok) console.error('FCM error', await response.text());
+  if (!response.ok) {
+    const details = await response.text();
+    throw new Error(`FCM delivery failed with status ${response.status}: ${details}`);
+  }
 }
 
 let cachedToken = null;
@@ -64,7 +67,9 @@ async function getFcmAccessToken() {
       assertion: jwt,
     }),
   });
+  if (!response.ok) throw new Error(`FCM OAuth request failed with status ${response.status}`);
   const { access_token, expires_in } = await response.json();
+  if (!access_token || !Number.isFinite(expires_in)) throw new Error('FCM OAuth response was incomplete');
   cachedToken = access_token;
   tokenExpiry = Date.now() + (expires_in - 60) * 1000;
   return cachedToken;
@@ -80,8 +85,9 @@ async function createJwt(serviceAccount) {
     exp: now + 3600,
     iat: now,
   };
-  const encodedHeader = btoa(JSON.stringify(header));
-  const encodedPayload = btoa(JSON.stringify(payload));
+  const base64UrlEncode = (value) => btoa(value).replace(/=/g, '').replace(/\\+/g, '-').replace(/\\//g, '_');
+  const encodedHeader = base64UrlEncode(JSON.stringify(header));
+  const encodedPayload = base64UrlEncode(JSON.stringify(payload));
   const signatureInput = `${encodedHeader}.${encodedPayload}`;
   const cryptoKey = await crypto.subtle.importKey(
     'pkcs8',
@@ -104,16 +110,34 @@ function pemToArrayBuffer(pem) {
 }
 
 serve(async (req) => {
+  let alertId = null;
   try {
-    if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 });
-    const { type, alert } = await req.json();
-    if (!alert || !alert.location || !alert.device_uuid) {
-      return new Response('Invalid payload', { status: 400 });
+    if (req.method !== 'POST') {
+      return new Response('Method not allowed', { status: 405, headers: { Allow: 'POST' } });
     }
-    const match = alert.location.match(/POINT\(([-\d.]+) ([-\d.]+)\)/);
-    if (!match) throw new Error('Invalid location format');
-    const lng = parseFloat(match[1]);
-    const lat = parseFloat(match[2]);
+
+    const payload = await req.json();
+    const { type, alert } = payload || {};
+    alertId = alert?.id ?? null;
+
+    if (!alert || !alert.location || !alert.device_uuid || !alert.id) {
+      return new Response(JSON.stringify({ error: 'Invalid alert payload' }), { status: 400 });
+    }
+    if (type && !['create', 'edit', 'delete'].includes(type)) {
+      return new Response(JSON.stringify({ error: 'Unsupported alert event type' }), { status: 400 });
+    }
+
+    const match = typeof alert.location === 'string'
+      ? alert.location.match(/^POINT\\(([-\\d.]+) ([-\\d.]+)\\)$/)
+      : null;
+    if (!match) return new Response(JSON.stringify({ error: 'Invalid location format' }), { status: 400 });
+
+    const lng = Number(match[1]);
+    const lat = Number(match[2]);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+      return new Response(JSON.stringify({ error: 'Location is outside valid coordinate bounds' }), { status: 400 });
+    }
+
     const { data: devices, error } = await supabase.rpc('devices_within_radius', {
       alert_lat: lat,
       alert_lng: lng,
@@ -121,6 +145,7 @@ serve(async (req) => {
       exclude_device_uuid: alert.device_uuid,
     });
     if (error) throw error;
+
     const categoryPrefix = {
       kidnapping: 'KIDNAPPING: ',
       banditry: 'BANDITRY: ',
@@ -133,23 +158,36 @@ serve(async (req) => {
     let body = prefix + (alert.text?.substring(0, 80 - prefix.length) || 'Check app');
     if (type === 'edit') {
       title = 'Zenca Alert Updated';
-      body = `Sender updated ${alert.category} alert: ${alert.text?.substring(0, 60) || 'Check app'}`;
+      body = `Sender updated ${alert.category || 'an'} alert: ${alert.text?.substring(0, 60) || 'Check app'}`;
     } else if (type === 'delete') {
       title = 'Zenca Alert Deleted';
-      body = 'Sender deleted their alert – may be false or corrected';
+      body = 'The sender updated or removed an alert.';
     }
-    const promises = devices.map(device => sendFcm(device.fcm_token, title, body, {
-      alert_id: alert.id,
-      type: type,
-      category: alert.category || 'other',
-      latitude: lat.toString(),
-      longitude: lng.toString(),
+
+    const recipients = Array.isArray(devices) ? devices : [];
+    const results = await Promise.allSettled(recipients.map((device) => {
+      if (!device?.fcm_token) throw new Error('A selected device has no FCM token');
+      return sendFcm(device.fcm_token, title, body, {
+        alert_id: String(alert.id),
+        type: type || 'create',
+        category: alert.category || 'other',
+        latitude: String(lat),
+        longitude: String(lng),
+      });
     }));
-    await Promise.all(promises);
-    return new Response(JSON.stringify({ success: true, count: devices.length }), { status: 200 });
+
+    const failed = results.filter((result) => result.status === 'rejected').length;
+    const deliveredRequests = results.length - failed;
+    return new Response(JSON.stringify({
+      success: failed === 0,
+      targeted: recipients.length,
+      acceptedByProvider: deliveredRequests,
+      failed,
+    }), { status: failed === 0 ? 200 : 502 });
   } catch (err) {
     console.error('Error in broadcast-alert:', err);
-    await logError('broadcast-alert', err, { alert_id: alert?.id });
-    return new Response(JSON.stringify({ error: err.message || 'Internal server error' }), { status: 500 });
+    await logError('broadcast-alert', err, { alert_id: alertId });
+    const message = err instanceof Error ? err.message : 'Internal server error';
+    return new Response(JSON.stringify({ error: message }), { status: 500 });
   }
 });

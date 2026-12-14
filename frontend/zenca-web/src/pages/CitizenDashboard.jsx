@@ -48,7 +48,7 @@ export default function CitizenDashboard() {
     }
     setSending(true);
     try {
-      const alertId = await sendAlert(
+      const alertResult = await sendAlert(
         sosText || 'SOS',
         category,
         position.lat,
@@ -56,6 +56,7 @@ export default function CitizenDashboard() {
         photoFile ? await toBase64(photoFile) : null,
         audioFile
       );
+      const alertId = alertResult.id;
       // Fetch the full alert details to share
       const { data: alertData } = await supabase
         .from('alerts')
@@ -64,7 +65,16 @@ export default function CitizenDashboard() {
         .single();
       setLastAlert(alertData);
       setShowShareModal(true);
-      showToast.success('✅ SOS sent! Guardians are on the way.');
+      const deliveryMessages = {
+        notification_requested: 'Alert created. Guardian notification request submitted; delivery is not confirmed.',
+        notification_failed: 'Alert created, but guardian notification failed.',
+        no_guardians: 'Alert created, but no nearby guardians were found.',
+        matching_failed: 'Alert created, but nearby guardian matching failed.',
+        matching_unavailable: 'Alert created, but guardian matching is not configured.',
+      };
+      const deliveryMessage = deliveryMessages[alertResult.status] || 'Alert created. Delivery status is unknown.';
+      if (alertResult.status === 'notification_requested') showToast.success(deliveryMessage);
+      else showToast.error(deliveryMessage);
       // Reset form
       setSosText('');
       setCategory('other');

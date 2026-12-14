@@ -85,7 +85,7 @@ async function createJwt(serviceAccount) {
     exp: now + 3600,
     iat: now,
   };
-  const base64UrlEncode = (value) => btoa(value).replace(/=/g, '').replace(/\\+/g, '-').replace(/\\//g, '_');
+  const base64UrlEncode = (value) => btoa(value).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
   const encodedHeader = base64UrlEncode(JSON.stringify(header));
   const encodedPayload = base64UrlEncode(JSON.stringify(payload));
   const signatureInput = `${encodedHeader}.${encodedPayload}`;
@@ -128,7 +128,7 @@ serve(async (req) => {
     }
 
     const match = typeof alert.location === 'string'
-      ? alert.location.match(/^POINT\\(([-\\d.]+) ([-\\d.]+)\\)$/)
+      ? alert.location.match(/^POINT\(([-\d.]+) ([-\d.]+)\)$/)
       : null;
     if (!match) return new Response(JSON.stringify({ error: 'Invalid location format' }), { status: 400 });
 

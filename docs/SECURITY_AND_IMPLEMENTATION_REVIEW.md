@@ -12,6 +12,19 @@
 - Frontend code uses tables including `alerts`, `device_tokens`, `trusted_contacts`, `guardians`, `guardian_applications`, `guardian_alerts`, `agencies`, `chat_messages` and `error_logs`, plus RPC functions including `nearby_alerts` and `devices_within_radius`.
 - The CI workflow previously requested `contents: write` and pushed generated lockfile changes from pull-request builds.
 
+## Confirmed identity decision
+
+Zenca will use a guest-first citizen experience:
+
+- Citizens should open the app without a visible login or registration step.
+- The frontend initializes a Supabase anonymous Auth session when no session exists. This gives each guest an authenticated Supabase user identity for ownership policies without asking the person to enter credentials.
+- Guardians should not need a traditional password-based login. Their verified guardian profile must be explicitly linked to the authenticated Supabase user, and guardian permissions must be granted and checked server-side.
+- Agency and platform staff retain normal authenticated staff accounts. Anonymous sessions must never receive staff privileges.
+
+**Important deployment prerequisite:** enable Supabase Anonymous Sign-Ins for the target project before deploying this frontend change. If anonymous sign-in is disabled or Supabase is unreachable, session initialization will fail; the app currently exposes that failure through the Auth context but does not yet provide a dedicated recovery screen.
+
+**Important security limitation:** this frontend change does not make the existing device-ID-based guardian lookup secure. The database schema is still empty and no ownership RLS policies are checked in. Do not treat a device UUID, local storage value, or frontend role state as proof of guardian identity or authorization.
+
 ## High-priority security findings
 
 ### 1. Device registration trusts caller-supplied identity
@@ -51,20 +64,33 @@ The error logging endpoint accepts caller-provided stack traces and metadata and
 - Use the checked-in lockfile with `npm ci`.
 - Keep CI limited to validation; code changes must be committed by a developer.
 
+## Frontend guest-session change
+
+- On application startup, restore an existing Supabase session.
+- If no session exists, request a Supabase anonymous session automatically.
+- Keep the existing email/password methods available for staff sign-in.
+- A local encrypted-storage migration failure is logged but does not prevent session initialization.
+- The frontend exposes an `authError` value for a future user-facing recovery state.
+
+This is only the client-side guest-session foundation. It does not implement schema migrations, RLS, guardian verification, server-side role assignment, CAPTCHA, rate limiting, or emergency notification authorization.
+
 ## Implementation blockers
 
-The schema cannot safely be inferred from frontend call sites alone. Before writing migrations and RLS policies, confirm the intended identity model:
+The schema cannot safely be inferred from frontend call sites alone. Before writing migrations and RLS policies, confirm and implement:
 
-1. Is a Zenca device tied to a Supabase Auth user, or is the app intended to support anonymous users?
-2. Are guardian applications and guardian profiles tied to the same authenticated user?
-3. Which roles may read, update or approve guardian applications?
-4. Is an alert created by an authenticated user and then processed by trusted server-side code?
-5. Which users may read an alert's location, trusted contacts and chat history?
+1. Bind each device record and citizen-owned record to `auth.uid()`; keep device UUID as a secondary device identifier only.
+2. Bind guardian applications and verified guardian profiles to the same authenticated user identity.
+3. Define which staff roles may review guardian applications and which fields they may access.
+4. Make alert creation and notification processing server-authoritative; do not trust client-supplied recipients or alert payloads.
+5. Define which users may read an alert's location, trusted contacts and chat history.
+6. Add anonymous-user abuse controls, including rate limits and an appropriate CAPTCHA or equivalent challenge where practical.
+7. Define a safe account/device recovery or transfer path. Anonymous identities can be lost when browser/app storage is cleared or a device is replaced.
 
-Until these decisions are represented in the schema and policies, the existing service-role endpoints should not be considered safe for public deployment.
+Until these decisions are represented in the schema, policies and server functions, the existing service-role endpoints should not be considered safe for public deployment.
 
 ## Validation still required
 
+- Enable Anonymous Sign-Ins in a disposable Supabase project and verify session creation, persistence, staff login and logout behavior.
 - Apply migrations to a disposable Supabase project and verify RLS with anon, authenticated and privileged test users.
 - Add Edge Function unit/integration tests for unauthenticated access, cross-user access, invalid payloads, abuse limits and notification targeting.
 - Run frontend build, lint/type checks where configured, dependency audit and end-to-end tests.

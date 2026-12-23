@@ -24,14 +24,14 @@ select ok(has_function_privilege('authenticated',
   'authenticated users can save their own trusted contacts through the owner-bound RPC');
 
 -- Independent identities, devices and a platform reviewer.
-insert into auth.users (id, aud, role, email, encrypted_password, is_anonymous)
+insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, is_anonymous)
 values
-  ('00000000-0000-4000-8000-000000000100', 'authenticated', 'authenticated', 'phase4-admin@example.invalid', '', false),
-  ('00000000-0000-4000-8000-000000000101', 'authenticated', 'authenticated', 'phase4-approved@example.invalid', '', false),
-  ('00000000-0000-4000-8000-000000000102', 'authenticated', 'authenticated', 'phase4-rejected@example.invalid', '', false),
-  ('00000000-0000-4000-8000-000000000103', 'authenticated', 'authenticated', 'phase4-withdraw@example.invalid', '', false),
-  ('00000000-0000-4000-8000-000000000104', 'authenticated', 'authenticated', 'phase4-outsider@example.invalid', '', false),
-  ('00000000-0000-4000-8000-000000000105', 'authenticated', 'authenticated', 'phase4-alert-owner@example.invalid', '', false);
+  ('00000000-0000-4000-8000-000000000100', 'authenticated', 'authenticated', 'phase4-admin@example.invalid', '', now(), false),
+  ('00000000-0000-4000-8000-000000000101', 'authenticated', 'authenticated', 'phase4-approved@example.invalid', '', now(), false),
+  ('00000000-0000-4000-8000-000000000102', 'authenticated', 'authenticated', 'phase4-rejected@example.invalid', '', now(), false),
+  ('00000000-0000-4000-8000-000000000103', 'authenticated', 'authenticated', 'phase4-withdraw@example.invalid', '', now(), false),
+  ('00000000-0000-4000-8000-000000000104', 'authenticated', 'authenticated', 'phase4-outsider@example.invalid', '', now(), false),
+  ('00000000-0000-4000-8000-000000000105', 'authenticated', 'authenticated', 'phase4-alert-owner@example.invalid', '', now(), false);
 
 insert into public.citizen_devices (device_uuid, user_id, platform)
 values

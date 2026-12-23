@@ -58,7 +58,7 @@ serve(async (req: Request) => {
 
     const { data: alert, error: alertError } = await admin
       .from('alerts')
-      .select('id, user_id, text, category, severity, location, photo_url, audio_url, alert_status, created_at, updated_at')
+      .select('id, user_id, category, severity, location, alert_status, created_at, updated_at')
       .eq('id', body.alert_id)
       .eq('deleted', false)
       .maybeSingle();
@@ -159,6 +159,9 @@ serve(async (req: Request) => {
         location: ['accepted', 'en_route', 'arrived'].includes(item.status) && locationIsFresh
           ? guardian?.last_location ?? null
           : null,
+        location_updated_at: ['accepted', 'en_route', 'arrived'].includes(item.status) && locationIsFresh
+          ? locationUpdatedAt
+          : null,
       };
     });
 
@@ -167,17 +170,15 @@ serve(async (req: Request) => {
       viewer_role: alertOwner ? 'owner' : ownAssignment ? 'guardian' : staffAllowed ? 'staff' : 'unknown',
       alert: {
         id: alert.id,
-        text: alert.text,
         category: alert.category,
         severity: alert.severity,
         status: alert.alert_status,
         location: alert.location,
-        photo_url: alert.photo_url,
-        audio_url: alert.audio_url,
         created_at: alert.created_at,
         updated_at: alert.updated_at,
       },
       responders,
+      as_of: new Date().toISOString(),
     });
   } catch (error) {
     console.error('Tracker request failed:', error instanceof Error ? error.message : 'unknown');

@@ -145,14 +145,19 @@ serve(async (req: Request) => {
     const guardianMap = new Map(guardianRows.map((item) => [item.id, item]));
     const responders = visibleAssignments.map((item) => {
       const guardian = guardianMap.get(item.guardian_id);
+      const locationUpdatedAt = guardian?.last_location_updated_at;
+      const locationUpdatedAtMs = typeof locationUpdatedAt === 'string' || typeof locationUpdatedAt === 'number'
+        ? new Date(locationUpdatedAt).getTime()
+        : Number.NaN;
+      const locationIsFresh = Number.isFinite(locationUpdatedAtMs)
+        && locationUpdatedAtMs >= Date.now() - 5 * 60 * 1000;
+
       return {
         status: item.status,
         assigned_at: item.created_at,
         name: guardian?.full_name ?? 'Assigned guardian',
-        location: ['accepted', 'en_route', 'arrived'].includes(item.status)
-          && guardian?.last_location_updated_at
-          && new Date(guardian.last_location_updated_at).getTime() >= Date.now() - 5 * 60 * 1000
-          ? guardian.last_location ?? null
+        location: ['accepted', 'en_route', 'arrived'].includes(item.status) && locationIsFresh
+          ? guardian?.last_location ?? null
           : null,
       };
     });

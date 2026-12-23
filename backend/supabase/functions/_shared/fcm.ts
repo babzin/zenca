@@ -87,6 +87,10 @@ async function getAccessToken(): Promise<string> {
   return cachedAccessToken;
 }
 
+export async function warmFcmAccessToken(): Promise<void> {
+  await getAccessToken();
+}
+
 export async function sendFcmDataMessage(
   registrationToken: string,
   data: Record<string, string>,

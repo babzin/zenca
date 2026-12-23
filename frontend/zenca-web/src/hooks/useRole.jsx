@@ -61,7 +61,9 @@ export const RoleProvider = ({ children }) => {
       if (staffResult.error && staffResult.error.code !== 'PGRST116') {
         console.warn('Staff role lookup failed:', staffResult.error.message);
       } else if (staffResult.data?.is_active === true) {
-        roles.push('admin');
+        // Only platform administrators may enter the platform admin console.
+        // Agency staff roles are retained for future agency-specific screens.
+        if (staffResult.data.role === 'platform_admin') roles.push('admin');
         nextStaffRole = staffResult.data.role;
         nextAgencyId = staffResult.data.agency_id;
       }

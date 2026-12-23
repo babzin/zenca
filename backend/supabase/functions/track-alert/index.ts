@@ -81,7 +81,7 @@ serve(async (req: Request) => {
     }
 
     const ownAssignment = (assignments ?? []).some((item) =>
-      item.guardian_user_id === userId && !['cancelled', 'expired'].includes(item.status)
+      item.guardian_user_id === userId && !['cancelled', 'declined', 'expired'].includes(item.status)
     );
     let staffAllowed = false;
     const { data: staff, error: staffError } = await admin

@@ -114,7 +114,7 @@ export default function GuardianDashboard() {
 
     const handleLocationError = async (error) => {
       console.warn('Guardian GPS update failed:', error.message);
-      if (error.code === error.PERMISSION_DENIED && !permissionFailureShown) {
+      if (error.code === 1 && !permissionFailureShown) {
         permissionFailureShown = true;
         try {
           await updateGuardianAvailability(false);

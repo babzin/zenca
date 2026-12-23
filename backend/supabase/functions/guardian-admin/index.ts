@@ -112,7 +112,7 @@ serve(async (req: Request) => {
     if (action === 'list_invites') {
       const { data, error } = await admin
         .from('guardian_invites')
-        .select('id, token_prefix, email, created_by, eligibility_verified_by, eligibility_verified_at, used_by, application_id, expires_at, used_at, revoked_at, created_at')
+        .select('id, token_prefix, email, created_by, eligibility_verified_by, eligibility_verified_at, eligibility_verification_method, eligibility_verification_reference, used_by, application_id, expires_at, used_at, revoked_at, created_at')
         .order('created_at', { ascending: false })
         .limit(500);
       if (error) return json({ error: 'Could not load guardian invitations' }, 500);
@@ -122,6 +122,14 @@ serve(async (req: Request) => {
     if (action === 'create_invites') {
       if (body.eligibility_confirmed !== true) {
         return json({ error: 'Confirm that the applicant meets the required adult and guardian eligibility criteria before issuing an invitation.' }, 400);
+      }
+      const verificationMethod = body.eligibility_verification_method;
+      const verificationReference = typeof body.eligibility_verification_reference === 'string'
+        ? body.eligibility_verification_reference.trim()
+        : '';
+      if (!['approved_provider', 'in_person_review'].includes(verificationMethod)
+        || verificationReference.length < 6 || verificationReference.length > 128) {
+        return json({ error: 'A valid approved verification method and reference are required.' }, 400);
       }
       const count = Number(body.count ?? 1);
       const email = typeof body.email === 'string' && body.email.trim()
@@ -151,13 +159,15 @@ serve(async (req: Request) => {
         created_by: authData.user.id,
         eligibility_verified_by: authData.user.id,
         eligibility_verified_at: new Date().toISOString(),
+        eligibility_verification_method: verificationMethod,
+        eligibility_verification_reference: verificationReference,
         expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
       })));
 
       const { data, error } = await admin
         .from('guardian_invites')
         .insert(records)
-        .select('id, token_prefix, email, eligibility_verified_at, expires_at');
+        .select('id, token_prefix, email, eligibility_verified_at, eligibility_verification_method, expires_at');
       if (error) {
         console.error('Guardian invitation creation failed:', error.code);
         return json({ error: 'Could not create invitations' }, 500);

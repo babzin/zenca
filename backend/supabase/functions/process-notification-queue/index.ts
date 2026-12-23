@@ -108,6 +108,24 @@ serve(async (req: Request) => {
     const summary = { claimed: claimed.length, accepted: 0, retried: 0, dead: 0, cancelled: 0, updateFailures: 0 };
 
     const processOne = async (delivery: Delivery) => {
+      const { data: currentToken } = await admin
+        .from('device_tokens')
+        .select('is_active')
+        .eq('id', delivery.device_token_id)
+        .maybeSingle();
+      if (!currentToken?.is_active) {
+        await admin.rpc('fail_notification_delivery', {
+          p_delivery_id: delivery.delivery_id,
+          p_worker_id: workerId,
+          p_error_code: 'TOKEN_DISABLED',
+          p_error_message: 'Recipient disabled push notifications before dispatch.',
+          p_permanent: true,
+          p_invalid_token: true,
+        });
+        summary.cancelled += 1;
+        return;
+      }
+
       const data = toStringData(delivery.data ?? {}, delivery);
       const result = await sendFcmDataMessage(delivery.fcm_token, data);
 

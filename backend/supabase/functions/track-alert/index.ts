@@ -123,7 +123,12 @@ serve(async (req: Request) => {
         item.guardian_user_id === userId && !['cancelled', 'declined', 'expired'].includes(item.status)
       );
 
-    const guardianIds = [...new Set(visibleAssignments.map((item) => item.guardian_id))];
+    // Do not disclose a guardian's last-known location while an assignment is
+    // merely pending or after it has been declined, cancelled, expired or completed.
+    const locationVisibleAssignments = visibleAssignments.filter((item) =>
+      ['accepted', 'en_route', 'arrived'].includes(item.status)
+    );
+    const guardianIds = [...new Set(locationVisibleAssignments.map((item) => item.guardian_id))];
     let guardianRows: Array<Record<string, unknown>> = [];
     if (guardianIds.length > 0) {
       const { data, error } = await admin
@@ -144,7 +149,9 @@ serve(async (req: Request) => {
         status: item.status,
         assigned_at: item.created_at,
         name: guardian?.full_name ?? 'Assigned guardian',
-        location: guardian?.last_location ?? null,
+        location: ['accepted', 'en_route', 'arrived'].includes(item.status)
+          ? guardian?.last_location ?? null
+          : null,
       };
     });
 

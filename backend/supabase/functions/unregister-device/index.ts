@@ -55,6 +55,18 @@ serve(async (req: Request) => {
     const admin = createClient(supabaseUrl, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
+    const { data: device, error: deviceError } = await admin
+      .from('citizen_devices')
+      .select('device_uuid')
+      .eq('device_uuid', body.device_uuid)
+      .eq('user_id', authData.user.id)
+      .maybeSingle();
+    if (deviceError) {
+      console.error('Device ownership lookup failed:', deviceError.code);
+      return json({ error: 'Could not verify device ownership' }, 500);
+    }
+    if (!device) return json({ success: true, action: 'not_registered' });
+
     const { data, error } = await admin.rpc('set_device_token_state', {
       p_user_id: authData.user.id,
       p_device_uuid: body.device_uuid,

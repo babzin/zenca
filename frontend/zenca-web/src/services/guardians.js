@@ -54,6 +54,19 @@ export const isVerifiedGuardian = async () => {
   return profile?.is_verified === true && !profile?.revoked_at;
 };
 
+export const getMyGuardianApplication = async () => {
+  const user = await getCurrentUser();
+  const { data, error } = await supabase
+    .from('guardian_applications')
+    .select('id, status, created_at, reviewed_at, review_notes')
+    .eq('user_id', user.id)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw error;
+  return data || null;
+};
+
 /** Availability changes are server-authorized; clients cannot update guardian rows. */
 export const updateGuardianAvailability = async (isAvailable) => {
   const { data, error } = await supabase.functions.invoke('update-guardian-availability', {

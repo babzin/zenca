@@ -219,6 +219,7 @@ declare
   v_error_logs integer := 0;
   v_deliveries integer := 0;
   v_applications integer := 0;
+  v_invites integer := 0;
   v_messages integer := 0;
   v_device_locations integer := 0;
   v_guardian_locations integer := 0;
@@ -240,6 +241,10 @@ begin
   where status in ('rejected', 'withdrawn')
     and updated_at < now() - interval '365 days';
   get diagnostics v_applications = row_count;
+
+  delete from public.guardian_invites
+  where coalesce(used_at, revoked_at, expires_at) < now() - interval '90 days';
+  get diagnostics v_invites = row_count;
 
   delete from public.chat_messages cm
   using public.alerts a
@@ -272,6 +277,7 @@ begin
     'error_logs', v_error_logs,
     'notification_deliveries', v_deliveries,
     'guardian_applications', v_applications,
+    'guardian_invites', v_invites,
     'chat_messages', v_messages,
     'device_locations_cleared', v_device_locations,
     'guardian_locations_cleared', v_guardian_locations,

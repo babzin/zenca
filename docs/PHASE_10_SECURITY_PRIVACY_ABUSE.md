@@ -39,6 +39,7 @@ A private fixed-window rate-limit table and atomic service-only `consume_rate_li
 | Guardian administrator actions | 120 per administrator per minute |
 | Guardian invitation creation | 10 per administrator per day |
 | Alert notification broadcast | 60 per administrator per minute |
+| Authorized alert-tracking reads | 120 per user per minute |
 | Private notification requests | 30 per user per minute |
 | Error reports | 30 per user per minute |
 | Account deletion attempts | 2 per user per day |

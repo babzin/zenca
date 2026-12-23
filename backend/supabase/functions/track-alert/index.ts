@@ -120,7 +120,7 @@ serve(async (req: Request) => {
     const visibleAssignments = alertOwner || staffAllowed
       ? (assignments ?? [])
       : (assignments ?? []).filter((item) =>
-        item.guardian_user_id === userId && !['cancelled', 'expired'].includes(item.status)
+        item.guardian_user_id === userId && !['cancelled', 'declined', 'expired'].includes(item.status)
       );
 
     const guardianIds = [...new Set(visibleAssignments.map((item) => item.guardian_id))];

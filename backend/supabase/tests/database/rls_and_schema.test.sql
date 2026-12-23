@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(32);
+select plan(36);
 
 select has_table('public', 'citizen_devices', 'citizen device ownership table exists');
 select has_table('public', 'device_tokens', 'private push token table exists');
@@ -27,6 +27,20 @@ select ok((select relrowsecurity from pg_class where oid = 'public.device_tokens
   'device tokens have row-level security enabled');
 select ok((select relrowsecurity from pg_class where oid = 'public.staff_members'::regclass),
   'staff roles have row-level security enabled');
+
+select ok((
+  select count(*) = 13
+  from pg_class c
+  where c.relnamespace = 'public'::regnamespace
+    and c.relkind = 'r'
+    and c.relrowsecurity
+    and c.relname = any(array[
+      'citizen_devices', 'device_tokens', 'alerts', 'trusted_contacts',
+      'guardian_applications', 'guardians', 'guardian_alerts', 'agencies',
+      'staff_members', 'chat_messages', 'notification_deliveries',
+      'audit_logs', 'error_logs'
+    ])
+), 'RLS is enabled on all 13 application and operational tables');
 
 select ok(has_function_privilege('authenticated',
   'public.nearby_alerts(double precision,double precision,double precision,integer,integer)', 'EXECUTE'),
@@ -101,6 +115,21 @@ select is((select count(*)::integer from public.guardians), 0,
   'another authenticated user cannot read the first user guardian profile');
 select is((select count(*)::integer from public.staff_members), 0,
   'another authenticated user cannot read the first user staff role');
+select is((select count(*)::integer from public.nearby_alerts(6.5244, 3.3792, 1000, 20, 0)), 1,
+  'nearby-alert RPC exposes only the bounded matching result');
+select ok((
+  select extensions.st_x(location::geometry) <> 3.3792
+      or extensions.st_y(location::geometry) <> 6.5244
+  from public.nearby_alerts(6.5244, 3.3792, 1000, 20, 0)
+  limit 1
+), 'nearby-alert RPC returns a snapped location rather than exact coordinates');
+select throws_ok(
+  $insert into public.trusted_contacts (device_uuid, name, phone)
+    values ('00000000-0000-4000-8000-000000000011', 'Cross-user attempt', '+2348000000099')$,
+  '23503',
+  null,
+  'a user cannot attach a record to another user device'
+);
 
 reset role;
 

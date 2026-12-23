@@ -18,7 +18,8 @@ create table if not exists public.citizen_devices (
   created_at timestamptz not null default now(),
   last_seen_at timestamptz not null default now(),
   revoked_at timestamptz,
-  constraint citizen_devices_label_length check (label is null or char_length(label) <= 80)
+  constraint citizen_devices_label_length check (label is null or char_length(label) <= 80),
+  constraint citizen_devices_device_user_unique unique (device_uuid, user_id)
 );
 
 create index if not exists citizen_devices_user_id_idx
@@ -27,7 +28,7 @@ create index if not exists citizen_devices_user_id_idx
 create table if not exists public.device_tokens (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
-  device_uuid uuid not null references public.citizen_devices(device_uuid) on delete cascade,
+  device_uuid uuid not null,
   fcm_token text not null,
   platform text check (platform is null or platform in ('web', 'android', 'ios', 'other')),
   last_location extensions.geography(Point, 4326),
@@ -37,7 +38,9 @@ create table if not exists public.device_tokens (
   created_at timestamptz not null default now(),
   constraint device_tokens_token_length check (char_length(fcm_token) between 20 and 4096),
   constraint device_tokens_device_unique unique (device_uuid),
-  constraint device_tokens_fcm_token_unique unique (fcm_token)
+  constraint device_tokens_fcm_token_unique unique (fcm_token),
+  constraint device_tokens_owner_fk foreign key (device_uuid, user_id)
+    references public.citizen_devices(device_uuid, user_id) on delete cascade
 );
 
 create index if not exists device_tokens_user_id_idx
@@ -65,6 +68,8 @@ create table if not exists public.alerts (
   deleted boolean not null default false,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
+  constraint alerts_device_owner_fk foreign key (device_uuid, user_id)
+    references public.citizen_devices(device_uuid, user_id) on delete restrict,
   constraint alerts_text_length check (text is null or char_length(text) <= 2000),
   constraint alerts_photo_url_length check (photo_url is null or char_length(photo_url) <= 2048),
   constraint alerts_audio_url_length check (audio_url is null or char_length(audio_url) <= 2048)
@@ -88,6 +93,8 @@ create table if not exists public.trusted_contacts (
   is_primary boolean not null default false,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
+  constraint trusted_contacts_device_owner_fk foreign key (device_uuid, user_id)
+    references public.citizen_devices(device_uuid, user_id) on delete restrict,
   constraint trusted_contacts_name_length check (char_length(name) between 1 and 120),
   constraint trusted_contacts_phone_length check (char_length(phone) between 5 and 32),
   constraint trusted_contacts_relationship_length check (relationship is null or char_length(relationship) <= 80)
@@ -125,6 +132,8 @@ create table if not exists public.guardian_applications (
   review_notes text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
+  constraint guardian_applications_device_owner_fk foreign key (device_uuid, user_id)
+    references public.citizen_devices(device_uuid, user_id) on delete restrict,
   constraint guardian_applications_full_name_length check (char_length(full_name) between 1 and 160),
   constraint guardian_applications_phone_length check (char_length(phone) between 5 and 32),
   constraint guardian_applications_email_length check (email is null or char_length(email) <= 254),
@@ -156,6 +165,8 @@ create table if not exists public.guardians (
   last_location extensions.geography(Point, 4326),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
+  constraint guardians_device_owner_fk foreign key (device_uuid, user_id)
+    references public.citizen_devices(device_uuid, user_id) on delete restrict,
   constraint guardians_full_name_length check (char_length(full_name) between 1 and 160),
   constraint guardians_phone_length check (char_length(phone) between 5 and 32)
 );

@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(39);
+select plan(40);
 
 select ok(not has_table_privilege('authenticated', 'public.guardian_invites', 'SELECT'),
   'authenticated clients cannot read invitation hashes or metadata');
@@ -281,6 +281,55 @@ select ok((
 
 select is((select alert_status from public.alerts where text = 'Phase four workflow alert one'),
   'resolved', 'last completed guardian assignment resolves its alert');
+
+insert into public.agencies (name, agency_type)
+values ('Phase Four Test Agency', 'other');
+
+insert into public.alerts (user_id, device_uuid, text, category, location)
+values (
+  '00000000-0000-4000-8000-000000000105',
+  '00000000-0000-4000-8000-000000000115',
+  'Phase four guardian and agency alert',
+  'other',
+  extensions.st_setsrid(extensions.st_makepoint(3.3810, 6.5260), 4326)::extensions.geography
+);
+
+insert into public.agency_alerts (alert_id, agency_id)
+select a.id, ag.id
+from public.alerts a
+cross join public.agencies ag
+where a.text = 'Phase four guardian and agency alert'
+  and ag.name = 'Phase Four Test Agency';
+
+insert into public.guardian_alerts (alert_id, guardian_id, guardian_user_id, guardian_device_uuid)
+select a.id, g.id, g.user_id, g.device_uuid
+from public.alerts a
+cross join public.guardians g
+where a.text = 'Phase four guardian and agency alert'
+  and g.user_id = '00000000-0000-4000-8000-000000000101';
+
+select public.transition_guardian_alert(
+  (select ga.id from public.guardian_alerts ga join public.alerts a on a.id = ga.alert_id where a.text = 'Phase four guardian and agency alert'),
+  '00000000-0000-4000-8000-000000000101',
+  'accepted'
+);
+select public.transition_guardian_alert(
+  (select ga.id from public.guardian_alerts ga join public.alerts a on a.id = ga.alert_id where a.text = 'Phase four guardian and agency alert'),
+  '00000000-0000-4000-8000-000000000101',
+  'en_route'
+);
+select public.transition_guardian_alert(
+  (select ga.id from public.guardian_alerts ga join public.alerts a on a.id = ga.alert_id where a.text = 'Phase four guardian and agency alert'),
+  '00000000-0000-4000-8000-000000000101',
+  'arrived'
+);
+select public.transition_guardian_alert(
+  (select ga.id from public.guardian_alerts ga join public.alerts a on a.id = ga.alert_id where a.text = 'Phase four guardian and agency alert'),
+  '00000000-0000-4000-8000-000000000101',
+  'completed'
+);
+select is((select alert_status from public.alerts where text = 'Phase four guardian and agency alert'),
+  'en_route', 'guardian completion keeps an alert open while an agency assignment remains active');
 
 select throws_ok(
   $$select public.transition_guardian_alert(

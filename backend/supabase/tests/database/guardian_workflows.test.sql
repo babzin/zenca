@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(38);
+select plan(39);
 
 select ok(not has_table_privilege('authenticated', 'public.guardian_invites', 'SELECT'),
   'authenticated clients cannot read invitation hashes or metadata');
@@ -61,7 +61,10 @@ values
    'in_person_review', 'VERIFY-WITHDRAW-003', now() + interval '7 days'),
   (repeat('d', 64), 'dddddddd', 'different@example.invalid',
    '00000000-0000-4000-8000-000000000100', '00000000-0000-4000-8000-000000000100',
-   'approved_provider', 'VERIFY-MISMATCH-004', now() + interval '7 days');
+   'approved_provider', 'VERIFY-MISMATCH-004', now() + interval '7 days'),
+  (repeat('e', 64), 'eeeeeeee', 'phase4-outsider@example.invalid',
+   '00000000-0000-4000-8000-000000000100', '00000000-0000-4000-8000-000000000100',
+   'approved_provider', 'VERIFY-EXPIRED-005', now() - interval '1 day');
 
 -- Trusted contacts are account-scoped and maintain one primary contact.
 set local role authenticated;
@@ -176,6 +179,20 @@ select throws_ok(
   '42501',
   null,
   'an email-bound invitation cannot be used by a different account email'
+);
+
+select throws_ok(
+  $$select public.submit_guardian_application(
+    '00000000-0000-4000-8000-000000000104',
+    '00000000-0000-4000-8000-000000000114',
+    repeat('e', 64),
+    'Expired Invitation Applicant',
+    '+2348000000401',
+    'other', null, null, null, null, null, null, null
+  )$$,
+  '22023',
+  null,
+  'an expired invitation cannot be used'
 );
 
 select throws_ok(

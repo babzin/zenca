@@ -348,6 +348,7 @@ begin
       and dt.is_active = true
       and cd.revoked_at is null
       and dt.device_uuid <> v_alert.device_uuid
+      and dt.user_id <> v_alert.user_id
       and dt.last_location is not null
       and dt.last_location_updated_at >= now() - interval '10 minutes'
       and extensions.st_dwithin(dt.last_location, v_alert.location, 5000)
@@ -542,6 +543,9 @@ begin
   if not found then raise exception 'Chat message not found' using errcode = 'P0002'; end if;
   select * into v_alert from public.alerts where id = v_message.alert_id;
   if not found then raise exception 'Alert not found' using errcode = 'P0002'; end if;
+  if v_alert.alert_status not in ('pending', 'active', 'en_route') then
+    return jsonb_build_object('queued', 0, 'reason', 'alert_closed');
+  end if;
 
   with recipients as (
     select dt.id as device_token_id, dt.user_id as recipient_user_id

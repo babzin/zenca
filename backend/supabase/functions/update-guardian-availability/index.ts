@@ -63,6 +63,13 @@ serve(async (req: Request) => {
     const admin = createClient(supabaseUrl, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
+    const { data: rateLimit, error: rateLimitError } = await admin.rpc('consume_rate_limit', {
+      p_user_id: authData.user.id, p_action: 'guardian_availability', p_limit: 20, p_window_seconds: 60,
+    });
+    if (rateLimitError) return json({ error: 'Availability services are temporarily unavailable' }, 503);
+    if (rateLimit?.allowed !== true) {
+      return json({ error: 'Availability changes are arriving too quickly.', retry_after: rateLimit.retry_after }, 429);
+    }
     const { data, error } = await admin.rpc('set_guardian_availability', {
       p_user_id: authData.user.id,
       p_is_available: body.is_available,

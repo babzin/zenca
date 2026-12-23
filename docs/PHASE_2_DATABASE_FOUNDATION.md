@@ -57,8 +57,20 @@ supabase --workdir backend test db
 
 The migration assumes Supabase Auth is enabled and PostGIS is available (the migration enables it in the `extensions` schema). Review extension availability and run the test suite on a disposable project before applying to production.
 
-The pgTAP suite runs 38 checks covering all 14 tables, RLS enablement, grants, cross-user read isolation, device-ownership foreign keys, and the approximate-location behaviour of the nearby-alert RPC. It is a strong schema/security baseline, not a complete penetration test. Phase 3 and Phase 4 must extend it to cover authenticated device registration, staff escalation, guardian impersonation, invitation abuse and assignment lifecycle transitions.
+The pgTAP suite runs 45 checks covering all 15 application and operational tables, RLS enablement, grants, cross-user read isolation, device-ownership foreign keys, and the approximate-location behaviour of the nearby-alert RPC. It is a strong schema/security baseline, not a complete penetration test. Subsequent Phase 3 and Phase 4 work extended this baseline with anonymous-account ownership transfer, authenticated guardian workflows, staff authorization, invitation abuse controls and assignment lifecycle tests.
 
 ## Intentional integration boundary
 
 This schema is deliberately stricter than the current frontend. The current client sends device UUIDs without binding them to authenticated ownership, directly updates guardian state, and submits NIN/BVN. Those paths must be migrated to authenticated, server-authoritative operations in the identity and guardian phases. Do not weaken these policies to make legacy client calls pass.
+
+
+## Phase 2 verification record
+
+The Phase 2 migration and database foundation were re-checked against the current `master` branch on 2026-12-23.
+
+- The ordered migration chain includes the initial secure schema, anonymous-account ownership transfer, and guardian workflow extensions. The latter migrations are subsequent phase work and are included here only because the complete current migration chain must still apply cleanly.
+- GitHub Actions run [51386890166](https://github.com/babzin/zenca/actions/runs/51386890166) completed successfully on the current `master` commit `631f6a4`. Its `database-migration-tests` job successfully started a disposable local Supabase stack, applied all migrations with `supabase db reset`, and ran `supabase test db`.
+- The same run passed the frontend production build and Deno type-check for the listed identity/device/guardian Edge Functions.
+- The current database test plan is 45 pgTAP assertions (not the earlier 38-check count).
+
+This is repository CI evidence against a disposable local Supabase stack. It does not mean migrations have been applied to a production Supabase project, nor does it certify production secrets, live notification delivery, external integrations, or a penetration test.

@@ -69,6 +69,17 @@ serve(async (req: Request) => {
     const admin = createClient(supabaseUrl, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
+    const isApplicationSubmission = body?.action === 'submit_application';
+    const { data: rateLimit, error: rateLimitError } = await admin.rpc('consume_rate_limit', {
+      p_user_id: user.id,
+      p_action: isApplicationSubmission ? 'guardian_application' : 'guardian_workflow',
+      p_limit: isApplicationSubmission ? 3 : 30,
+      p_window_seconds: isApplicationSubmission ? 86400 : 60,
+    });
+    if (rateLimitError) return json({ error: 'Guardian services are temporarily unavailable' }, 503);
+    if (rateLimit?.allowed !== true) {
+      return json({ error: 'Too many guardian workflow requests. Try again later.', retry_after: rateLimit.retry_after }, 429);
+    }
 
     if (body?.action === 'submit_application') {
       if (user.is_anonymous === true) return json({ error: 'Secure your account before applying' }, 403);

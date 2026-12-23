@@ -15,8 +15,6 @@ export default function CitizenDashboard() {
   const [sosText, setSosText] = useState('');
   const [category, setCategory] = useState('other');
   const [sending, setSending] = useState(false);
-  const [photoFile, setPhotoFile] = useState(null);
-  const [audioFile, setAudioFile] = useState(null);
   const [showShareModal, setShowShareModal] = useState(false);
   const [lastAlert, setLastAlert] = useState(null);
 
@@ -32,15 +30,6 @@ export default function CitizenDashboard() {
     }
   }, [position]);
 
-  const toBase64 = (file) => {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.readAsDataURL(file);
-      reader.onload = () => resolve(reader.result.split(',')[1]);
-      reader.onerror = reject;
-    });
-  };
-
   const sendSOS = async () => {
     if (!position) {
       showToast.error('Location not available. Please enable GPS.');
@@ -52,34 +41,30 @@ export default function CitizenDashboard() {
         sosText || 'SOS',
         category,
         position.lat,
-        position.lng,
-        photoFile ? await toBase64(photoFile) : null,
-        audioFile
+        position.lng
       );
       const alertId = alertResult.id;
       // Fetch the full alert details to share
       const { data: alertData } = await supabase
         .from('alerts')
-        .select('*')
+        .select('id, text, category, location, alert_status, severity, created_at')
         .eq('id', alertId)
         .single();
       setLastAlert(alertData);
       setShowShareModal(true);
-      const deliveryMessages = {
-        notification_requested: 'Alert created. Guardian notification request submitted; delivery is not confirmed.',
-        notification_failed: 'Alert created, but guardian notification failed.',
-        no_guardians: 'Alert created, but no nearby guardians were found.',
-        matching_failed: 'Alert created, but nearby guardian matching failed.',
-        matching_unavailable: 'Alert created, but guardian matching is not configured.',
-      };
-      const deliveryMessage = deliveryMessages[alertResult.status] || 'Alert created. Delivery status is unknown.';
-      if (alertResult.status === 'notification_requested') showToast.success(deliveryMessage);
-      else showToast.error(deliveryMessage);
+      const matching = alertResult.guardianMatching || {};
+      if (alertResult.duplicate) {
+        showToast.success('An open alert for this incident already exists. Showing the existing alert.');
+      } else if (matching.status === 'failed') {
+        showToast.error('Alert created, but nearby guardian matching failed. Your alert is saved.');
+      } else if (Number(matching.total_active_assignments) > 0) {
+        showToast.success(`Alert created. ${matching.total_active_assignments} nearby guardian(s) assigned. Push delivery is not yet confirmed.`);
+      } else {
+        showToast.success('Alert created. No available nearby guardians were found.');
+      }
       // Reset form
       setSosText('');
       setCategory('other');
-      setPhotoFile(null);
-      setAudioFile(null);
       // Navigate to alert detail after a short delay
       setTimeout(() => {
         navigate(`/alert/${alertId}`);
@@ -139,31 +124,10 @@ export default function CitizenDashboard() {
               <option value="accident">Accident</option>
               <option value="other">Other</option>
             </select>
-            <label className="cursor-pointer bg-gray-200 dark:bg-gray-600 px-3 py-2 rounded-md text-sm text-gray-700 dark:text-gray-300">
-              📷 Photo
-              <input
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={(e) => setPhotoFile(e.target.files[0])}
-              />
-            </label>
-            <label className="cursor-pointer bg-gray-200 dark:bg-gray-600 px-3 py-2 rounded-md text-sm text-gray-700 dark:text-gray-300">
-              🎤 Audio
-              <input
-                type="file"
-                accept="audio/*"
-                className="hidden"
-                onChange={(e) => setAudioFile(e.target.files[0])}
-              />
-            </label>
+            <span className="text-xs text-gray-500 dark:text-gray-400 self-center">
+              Photo and audio evidence uploads are being prepared.
+            </span>
           </div>
-          {(photoFile || audioFile) && (
-            <div className="text-xs text-gray-500 dark:text-gray-400">
-              {photoFile && <span>📷 {photoFile.name} </span>}
-              {audioFile && <span>🎤 {audioFile.name}</span>}
-            </div>
-          )}
           <button
             onClick={sendSOS}
             disabled={sending || !position}

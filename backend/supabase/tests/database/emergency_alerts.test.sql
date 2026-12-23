@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(33);
+select plan(40);
 
 select has_column('public', 'alerts', 'severity', 'alerts record a validated severity');
 select has_column('public', 'alerts', 'client_request_id', 'alerts support client idempotency keys');
@@ -29,6 +29,12 @@ select ok(has_function_privilege('service_role',
 select ok(has_function_privilege('service_role',
   'public.transition_emergency_alert(uuid,uuid,text,text)', 'EXECUTE'),
   'trusted backend can transition alert lifecycle');
+select ok(not has_function_privilege('authenticated',
+  'public.set_guardian_availability(uuid,boolean,double precision,double precision)', 'EXECUTE'),
+  'authenticated clients cannot change guardian availability directly');
+select ok(not has_function_privilege('authenticated',
+  'public.update_guardian_location(uuid,double precision,double precision)', 'EXECUTE'),
+  'authenticated clients cannot write guardian location directly');
 
 insert into auth.users (id, aud, role, email, encrypted_password)
 values
@@ -49,8 +55,8 @@ insert into public.guardians (
 )
 values
   ('00000000-0000-4000-8000-000000000202',
-   '00000000-0000-4000-8000-000000000212', 'Nearby Guardian', '+2348000000202', true, true, now(),
-   extensions.st_setsrid(extensions.st_makepoint(3.3800, 6.5250), 4326)::extensions.geography),
+   '00000000-0000-4000-8000-000000000212', 'Nearby Guardian', '+2348000000202', true, false, now(),
+   null),
   ('00000000-0000-4000-8000-000000000203',
    '00000000-0000-4000-8000-000000000213', 'Distant Guardian', '+2348000000203', true, true, now(),
    extensions.st_setsrid(extensions.st_makepoint(3.6000, 6.7000), 4326)::extensions.geography),
@@ -58,9 +64,40 @@ values
    '00000000-0000-4000-8000-000000000214', 'Unavailable Guardian', '+2348000000204', true, false, now(),
    extensions.st_setsrid(extensions.st_makepoint(3.3801, 6.5251), 4326)::extensions.geography);
 
+update public.guardians
+set last_location_updated_at = now() - interval '20 minutes'
+where user_id = '00000000-0000-4000-8000-000000000203';
+update public.guardians
+set last_location_updated_at = now()
+where user_id = '00000000-0000-4000-8000-000000000204';
+
 reset role;
 set local role service_role;
 select set_config('request.jwt.claim.role', 'service_role', true);
+
+select ok((
+  public.set_guardian_availability(
+    '00000000-0000-4000-8000-000000000202',
+    true,
+    6.5250,
+    3.3800
+  )->>'is_available'
+)::boolean, 'verified guardian can opt in with a current GPS fix');
+select ok((select is_available and last_location_updated_at >= now() - interval '1 minute'
+  from public.guardians where user_id = '00000000-0000-4000-8000-000000000202'),
+  'availability opt-in records a fresh location timestamp');
+select ok((
+  public.update_guardian_location(
+    '00000000-0000-4000-8000-000000000202',
+    6.5251,
+    3.3801
+  )->>'success'
+)::boolean, 'available guardian can refresh their location');
+select ok((
+  select abs(extensions.st_y(last_location::geometry) - 6.5251) < 0.00001
+     and abs(extensions.st_x(last_location::geometry) - 3.3801) < 0.00001
+  from public.guardians where user_id = '00000000-0000-4000-8000-000000000202'
+), 'guardian location refresh stores the validated GPS point');
 
 select is(
   public.create_emergency_alert(
@@ -241,6 +278,18 @@ select ok((
     null
   )->>'unchanged'
 )::boolean, 'repeating a terminal transition is idempotent');
+
+select ok((
+  public.set_guardian_availability(
+    '00000000-0000-4000-8000-000000000202',
+    false,
+    null,
+    null
+  )->>'is_available'
+)::boolean = false, 'guardian can opt out of location sharing');
+select ok((select is_available = false and last_location is null and last_location_updated_at is null
+  from public.guardians where user_id = '00000000-0000-4000-8000-000000000202'),
+  'going offline clears the guardian last-known location and freshness timestamp');
 
 select public.create_emergency_alert(
   '00000000-0000-4000-8000-000000000201',

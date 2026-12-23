@@ -26,7 +26,7 @@ create table if not exists public.guardian_invites (
     check (char_length(eligibility_verification_reference) between 6 and 128),
   used_by uuid references auth.users(id) on delete restrict,
   application_id uuid references public.guardian_applications(id) on delete restrict,
-  expires_at timestamptz not null check (expires_at > created_at),
+  expires_at timestamptz not null,
   used_at timestamptz,
   revoked_at timestamptz,
   created_at timestamptz not null default now(),
@@ -54,19 +54,36 @@ grant all on public.guardian_invites to service_role;
 
 -- Assigned, active guardians may read the alert they are responsible for.
 -- Unassigned guardians and revoked/cancelled assignments do not gain access.
+create or replace function public.is_assigned_guardian_for_alert(p_alert_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+set row_security = off
+as $
+  select exists (
+    select 1
+    from public.guardian_alerts ga
+    join public.guardians g
+      on g.id = ga.guardian_id
+     and g.user_id = ga.guardian_user_id
+     and g.device_uuid = ga.guardian_device_uuid
+    where ga.alert_id = p_alert_id
+      and ga.guardian_user_id = auth.uid()
+      and ga.status not in ('cancelled', 'expired', 'declined')
+      and g.is_verified = true
+      and g.revoked_at is null
+  );
+$;
+
+revoke all on function public.is_assigned_guardian_for_alert(uuid) from public, anon;
+grant execute on function public.is_assigned_guardian_for_alert(uuid) to authenticated;
+
 drop policy if exists alerts_select_assigned_guardian on public.alerts;
 create policy alerts_select_assigned_guardian
   on public.alerts for select to authenticated
-  using (
-    deleted = false
-    and exists (
-      select 1
-      from public.guardian_alerts ga
-      where ga.alert_id = alerts.id
-        and ga.guardian_user_id = auth.uid()
-        and ga.status not in ('cancelled', 'expired', 'declined')
-    )
-  );
+  using (deleted = false and public.is_assigned_guardian_for_alert(id));
 
 -- Guardian applications can only be created through the atomic invite workflow.
 drop policy if exists guardian_applications_insert_own on public.guardian_applications;

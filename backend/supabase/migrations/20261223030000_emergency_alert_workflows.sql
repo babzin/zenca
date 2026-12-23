@@ -17,6 +17,10 @@ create index if not exists alerts_open_owner_recent_idx
   on public.alerts(user_id, created_at desc)
   where deleted = false and alert_status in ('pending', 'active', 'en_route');
 
+-- Guardian matching uses a recent opt-in location, never a stale last-known point.
+alter table public.guardians
+  add column if not exists last_location_updated_at timestamptz;
+
 -- All new alerts must pass through the authenticated alert-workflow Edge Function.
 revoke insert on public.alerts from anon, authenticated;
 revoke insert (device_uuid, text, category, location, photo_url, audio_url, is_guardian_alert)
@@ -221,6 +225,7 @@ begin
       and g.is_available = true
       and g.revoked_at is null
       and g.last_location is not null
+      and g.last_location_updated_at >= now() - interval '5 minutes'
       and g.last_active >= now() - interval '15 minutes'
       and g.user_id <> v_alert.user_id
       and extensions.st_dwithin(g.last_location, v_alert.location, p_radius_m)
@@ -349,7 +354,7 @@ begin
   where id = v_alert.id;
 
   update public.guardian_alerts
-  set status = case when p_action = 'cancel' then 'cancelled' else 'completed' end,
+  set status = case when p_action = 'cancel' or status = 'pending' then 'cancelled' else 'completed' end,
       updated_at = now()
   where alert_id = v_alert.id
     and status in ('pending', 'accepted', 'en_route', 'arrived');
@@ -395,3 +400,121 @@ comment on column public.alerts.severity is
   'Server-validated incident severity. Emergency submissions default to high.';
 comment on column public.alerts.client_request_id is
   'Per-user idempotency key used to prevent duplicate alerts on retries.';
+
+
+-- Guardian availability is opt-in and requires a fresh GPS fix. Going offline
+-- clears the last-known location immediately.
+create or replace function public.set_guardian_availability(
+  p_user_id uuid,
+  p_is_available boolean,
+  p_lat double precision default null,
+  p_lng double precision default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions, pg_temp
+as $$
+declare
+  v_guardian public.guardians%rowtype;
+begin
+  if coalesce(auth.role(), '') <> 'service_role' then
+    raise exception 'Service role required' using errcode = '42501';
+  end if;
+  if p_user_id is null or p_is_available is null then
+    raise exception 'Invalid availability request' using errcode = '22023';
+  end if;
+
+  select * into v_guardian
+  from public.guardians
+  where user_id = p_user_id
+  for update;
+
+  if not found or v_guardian.is_verified is not true or v_guardian.revoked_at is not null then
+    raise exception 'A verified guardian profile is required' using errcode = '42501';
+  end if;
+
+  if p_is_available then
+    if p_lat is null or p_lng is null
+       or p_lat < -90 or p_lat > 90
+       or p_lng < -180 or p_lng > 180 then
+      raise exception 'A valid current location is required to go available' using errcode = '22023';
+    end if;
+
+    update public.guardians
+    set is_available = true,
+        last_active = now(),
+        last_location = extensions.st_setsrid(extensions.st_makepoint(p_lng, p_lat), 4326)::extensions.geography,
+        last_location_updated_at = now(),
+        updated_at = now()
+    where id = v_guardian.id;
+  else
+    update public.guardians
+    set is_available = false,
+        last_active = now(),
+        last_location = null,
+        last_location_updated_at = null,
+        updated_at = now()
+    where id = v_guardian.id;
+  end if;
+
+  return jsonb_build_object('success', true, 'is_available', p_is_available);
+end;
+$$;
+
+create or replace function public.update_guardian_location(
+  p_user_id uuid,
+  p_lat double precision,
+  p_lng double precision
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions, pg_temp
+as $$
+declare
+  v_guardian public.guardians%rowtype;
+begin
+  if coalesce(auth.role(), '') <> 'service_role' then
+    raise exception 'Service role required' using errcode = '42501';
+  end if;
+  if p_user_id is null or p_lat is null or p_lng is null
+     or p_lat < -90 or p_lat > 90
+     or p_lng < -180 or p_lng > 180 then
+    raise exception 'Invalid guardian location' using errcode = '22023';
+  end if;
+
+  select * into v_guardian
+  from public.guardians
+  where user_id = p_user_id
+    and is_verified = true
+    and is_available = true
+    and revoked_at is null
+  for update;
+
+  if not found then
+    raise exception 'Only an available verified guardian can update location' using errcode = '42501';
+  end if;
+
+  update public.guardians
+  set last_location = extensions.st_setsrid(extensions.st_makepoint(p_lng, p_lat), 4326)::extensions.geography,
+      last_location_updated_at = now(),
+      last_active = now(),
+      updated_at = now()
+  where id = v_guardian.id;
+
+  return jsonb_build_object('success', true, 'updated_at', now());
+end;
+$$;
+
+revoke all on function public.set_guardian_availability(uuid, boolean, double precision, double precision)
+  from public, anon, authenticated;
+revoke all on function public.update_guardian_location(uuid, double precision, double precision)
+  from public, anon, authenticated;
+grant execute on function public.set_guardian_availability(uuid, boolean, double precision, double precision)
+  to service_role;
+grant execute on function public.update_guardian_location(uuid, double precision, double precision)
+  to service_role;
+
+comment on column public.guardians.last_location_updated_at is
+  'Timestamp of the most recent explicit location update while the guardian is available; matching ignores stale locations.';

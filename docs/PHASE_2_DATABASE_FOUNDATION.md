@@ -66,11 +66,12 @@ This schema is deliberately stricter than the current frontend. The current clie
 
 ## Phase 2 verification record
 
-The Phase 2 migration and database foundation were re-checked against the current `master` branch on 2026-12-23.
+The Phase 2 database foundation was implemented, merged into `master`, and re-verified against the complete current migration chain on 2026-12-23.
 
-- The ordered migration chain includes the initial secure schema, anonymous-account ownership transfer, and guardian workflow extensions. The latter migrations are subsequent phase work and are included here only because the complete current migration chain must still apply cleanly.
-- GitHub Actions run [51386890166](https://github.com/babzin/zenca/actions/runs/51386890166) completed successfully on the current `master` commit `631f6a4`. Its `database-migration-tests` job successfully started a disposable local Supabase stack, applied all migrations with `supabase db reset`, and ran `supabase test db`.
-- The same run passed the frontend production build and Deno type-check for the listed identity/device/guardian Edge Functions.
-- The current database test plan is 45 pgTAP assertions (not the earlier 38-check count).
+- The versioned migration chain defines the schema, ownership constraints, geospatial indexes/RPCs, explicit grants, RLS policies, and server-only operational tables.
+- The current test suite includes schema/grant/RLS checks, cross-user isolation, guardian workflow/invite tests, anonymous account ownership-transfer tests, and emergency alert lifecycle/geospatial tests.
+- GitHub Actions run [51391203818](https://github.com/babzin/zenca/actions/runs/51391203818) completed successfully on the current `master` commit `ec996d52541c051fb444a4cdc75b192cd4d22b18`. Its `database-migration-tests` job started a disposable local Supabase stack, applied the full migration chain with `supabase db reset`, and ran `supabase test db`.
+- The same run passed the frontend production build and Deno type-checking for the Edge Functions covered by CI.
+- A separate run [51386890166](https://github.com/babzin/zenca/actions/runs/51386890166) also passed database migration/security tests, frontend build and Edge Function type-checking earlier on the current development line.
 
-This is repository CI evidence against a disposable local Supabase stack. It does not mean migrations have been applied to a production Supabase project, nor does it certify production secrets, live notification delivery, external integrations, or a penetration test.
+This is repository CI evidence against disposable local Supabase stacks. It does not mean migrations have been applied to a production Supabase project, nor does it certify production secrets, live notification delivery, external integrations, or a penetration test. CI validates the database foundation and the listed test contracts; it is not a full production readiness certification.

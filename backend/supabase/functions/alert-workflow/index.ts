@@ -3,7 +3,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.112.2';
 import { invokeNotificationWorker } from '../_shared/notificationWorker.ts';
 
 const corsHeaders = {
-  'Access-Control-Allow-Origin': Deno.env.get('APP_ORIGIN') ?? '*',
+  'Access-Control-Allow-Origin': Deno.env.get('APP_ORIGIN') ?? '',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
   'Vary': 'Origin',
@@ -100,6 +100,15 @@ serve(async (req: Request) => {
     const admin = createClient(supabaseUrl, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
+    if (body?.action !== 'create') {
+      const { data: rateLimit, error: rateLimitError } = await admin.rpc('consume_rate_limit', {
+        p_user_id: authData.user.id, p_action: 'alert_transition', p_limit: 20, p_window_seconds: 60,
+      });
+      if (rateLimitError) return json({ error: 'Alert services are temporarily unavailable' }, 503);
+      if (rateLimit?.allowed !== true) {
+        return json({ error: 'Too many alert changes. Try again later.', retry_after: rateLimit.retry_after }, 429);
+      }
+    }
 
     if (body?.action === 'create') {
       const {

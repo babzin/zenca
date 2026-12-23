@@ -77,3 +77,9 @@ verify_jwt = true
 
 [functions.track-alert]
 verify_jwt = true
+
+[functions.log-error]
+verify_jwt = true
+
+[functions.delete-account]
+verify_jwt = true

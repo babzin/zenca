@@ -3,7 +3,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.112.2';
 import { invokeNotificationWorker } from '../_shared/notificationWorker.ts';
 
 const corsHeaders = {
-  'Access-Control-Allow-Origin': Deno.env.get('APP_ORIGIN') ?? '*',
+  'Access-Control-Allow-Origin': Deno.env.get('APP_ORIGIN') ?? '',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
   'Vary': 'Origin',
@@ -68,6 +68,13 @@ serve(async (req: Request) => {
     }
     if (staff?.is_active !== true || staff.role !== 'platform_admin') {
       return json({ error: 'Broadcast dispatch is restricted to platform administrators' }, 403);
+    }
+    const { data: rateLimit, error: rateLimitError } = await admin.rpc('consume_rate_limit', {
+      p_user_id: authData.user.id, p_action: 'alert_broadcast', p_limit: 60, p_window_seconds: 60,
+    });
+    if (rateLimitError) return json({ error: 'Alert notification service is temporarily unavailable' }, 503);
+    if (rateLimit?.allowed !== true) {
+      return json({ error: 'Too many broadcast requests. Try again later.', retry_after: rateLimit.retry_after }, 429);
     }
 
     const { data: alert, error: alertError } = await admin

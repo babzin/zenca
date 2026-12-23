@@ -16,11 +16,9 @@ function corsHeadersFor(req: Request) {
       return value;
     }
   });
-  const wildcardAllowed = configuredOrigins.includes('*');
-  const originAllowed = !origin || configuredOrigins.length === 0
-    || wildcardAllowed || configuredOrigins.includes(origin);
+  const originAllowed = !origin || configuredOrigins.includes(origin);
   return {
-    ...(originAllowed ? { 'Access-Control-Allow-Origin': wildcardAllowed ? '*' : (origin || '*') } : {}),
+    ...(origin && originAllowed ? { 'Access-Control-Allow-Origin': origin } : {}),
     'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
     'Vary': 'Origin',
@@ -72,6 +70,13 @@ serve(async (req: Request) => {
       auth: { persistSession: false, autoRefreshToken: false },
     });
     const userId = authData.user.id;
+    const { data: rateLimit, error: rateLimitError } = await admin.rpc('consume_rate_limit', {
+      p_user_id: userId, p_action: 'alert_tracking_read', p_limit: 120, p_window_seconds: 60,
+    });
+    if (rateLimitError) return response(req, { error: 'Tracking is temporarily unavailable' }, 503);
+    if (rateLimit?.allowed !== true) {
+      return response(req, { error: 'Too many tracking requests. Try again shortly.', retry_after: rateLimit.retry_after }, 429);
+    }
 
     const { data: alert, error: alertError } = await admin
       .from('alerts')

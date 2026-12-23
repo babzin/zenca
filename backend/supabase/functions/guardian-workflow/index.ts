@@ -5,7 +5,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.112.2';
 import { invokeNotificationWorker } from '../_shared/notificationWorker.ts';
 
 const corsHeaders = {
-  'Access-Control-Allow-Origin': Deno.env.get('APP_ORIGIN') ?? '*',
+  'Access-Control-Allow-Origin': Deno.env.get('APP_ORIGIN') ?? '',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
   'Vary': 'Origin',
@@ -69,6 +69,17 @@ serve(async (req: Request) => {
     const admin = createClient(supabaseUrl, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
+    const isApplicationSubmission = body?.action === 'submit_application';
+    const { data: rateLimit, error: rateLimitError } = await admin.rpc('consume_rate_limit', {
+      p_user_id: user.id,
+      p_action: isApplicationSubmission ? 'guardian_application' : 'guardian_workflow',
+      p_limit: isApplicationSubmission ? 3 : 30,
+      p_window_seconds: isApplicationSubmission ? 86400 : 60,
+    });
+    if (rateLimitError) return json({ error: 'Guardian services are temporarily unavailable' }, 503);
+    if (rateLimit?.allowed !== true) {
+      return json({ error: 'Too many guardian workflow requests. Try again later.', retry_after: rateLimit.retry_after }, 429);
+    }
 
     if (body?.action === 'submit_application') {
       if (user.is_anonymous === true) return json({ error: 'Secure your account before applying' }, 403);

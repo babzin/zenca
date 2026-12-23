@@ -2,7 +2,7 @@
 
 **Review basis:** repository source on `master` as inspected before this branch was created.
 **Purpose:** record verified code-level risks and define safe prerequisites for implementation.
-**Status:** review in progress. This document is not a penetration-test report or deployment certification.
+**Status:** Historical Phase 1 baseline snapshot. Later implementation phases address several findings; see the phase-specific completion records. This document is not a current-state audit, penetration-test report or deployment certification.
 
 ## Confirmed repository observations
 

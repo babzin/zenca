@@ -132,14 +132,9 @@ serve(async (req: Request) => {
         return json({ error: 'A valid approved verification method and reference are required.' }, 400);
       }
       const count = Number(body.count ?? 1);
-      const email = typeof body.email === 'string' && body.email.trim()
-        ? body.email.trim().toLowerCase()
-        : null;
-      if (!Number.isInteger(count) || count < 1 || count > 20) {
-        return json({ error: 'Generate between 1 and 20 invitations at a time' }, 400);
-      }
-      if (email && (count !== 1 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254)) {
-        return json({ error: 'An email-bound invitation must be a single valid email invitation' }, 400);
+      const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+      if (count !== 1 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+        return json({ error: 'Generate one invitation for one verified applicant email at a time' }, 400);
       }
 
       const issued: string[] = [];

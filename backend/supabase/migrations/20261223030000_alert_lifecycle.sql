@@ -583,10 +583,12 @@ begin
       updated_at = now()
   from public.guardian_alerts ga
   join public.alerts a on a.id = ga.alert_id
+  join public.guardians g on g.id = ga.guardian_id
   where nd.guardian_alert_id = ga.id
     and nd.alert_id = p_alert_id
     and nd.status in ('queued', 'failed')
-    and (ga.status <> 'pending' or a.alert_status in ('resolved', 'cancelled', 'expired') or a.expires_at <= now());
+    and (ga.status <> 'pending' or not g.is_available or not g.is_verified or g.revoked_at is not null
+         or a.alert_status in ('resolved', 'cancelled', 'expired') or a.expires_at <= now());
 
   return query
   with picked as (
@@ -594,8 +596,7 @@ begin
     from public.notification_deliveries nd
     join public.guardian_alerts ga on ga.id = nd.guardian_alert_id
     join public.alerts a on a.id = nd.alert_id
-    join public.guardian_alerts ga2 on ga2.id = nd.guardian_alert_id
-    join public.guardians g on g.id = ga2.guardian_id
+    join public.guardians g on g.id = ga.guardian_id
     where nd.alert_id = p_alert_id
       and nd.status in ('queued', 'failed')
       and nd.attempt_count < 3

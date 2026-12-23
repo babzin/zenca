@@ -192,8 +192,8 @@ declare
   v_guardian_locations integer := 0;
   v_rate_limits integer := 0;
 begin
-  if coalesce(auth.role(), '') <> 'service_role' then
-    raise exception 'Service role required' using errcode = '42501';
+  if coalesce(auth.role(), '') <> 'service_role' and session_user <> 'postgres' then
+    raise exception 'Service role or trusted database scheduler required' using errcode = '42501';
   end if;
 
   delete from public.error_logs where created_at < now() - interval '30 days';

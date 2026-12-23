@@ -26,8 +26,8 @@ async function fixture(t) {
   await mkdir(path.join(root, "backend/supabase/setup"), { recursive: true });
   await mkdir(path.join(root, "frontend/zenca-web"), { recursive: true });
   const config = functions.map(name =>
-    `[functions.${name}]\\nverify_jwt = ${name === "process-notification-queue" ? "false" : "true"}`
-  ).join("\\n\\n");
+    `[functions.${name}]\nverify_jwt = ${name === "process-notification-queue" ? "false" : "true"}`
+  ).join("\n\n");
   await writeFile(path.join(root, "backend/supabase/config.toml"), config);
   for (const name of functions) {
     const dir = path.join(root, `backend/supabase/functions/${name}`);
@@ -39,12 +39,12 @@ async function fixture(t) {
   await writeFile(path.join(root, "backend/supabase/setup/notification_worker_cron.sql"), [
     "zenca-notification-worker", "NOTIFICATION_WORKER_SECRET", "<PROJECT_REF>",
     "<SUPABASE_ANON_OR_PUBLISHABLE_KEY>", "'* * * * *'",
-  ].join("\\n"));
+  ].join("\n"));
   await writeFile(path.join(root, "backend/supabase/setup/privacy_retention_cron.sql"), [
     "zenca-privacy-retention", "public.purge_expired_data()", "'17 3 * * *'",
-  ].join("\\n"));
+  ].join("\n"));
   await writeFile(path.join(root, "frontend/zenca-web/.env.example"),
-    envKeys.map(key => `${key}=`).join("\\n"));
+    envKeys.map(key => `${key}=`).join("\n"));
   return root;
 }
 
@@ -63,8 +63,8 @@ test("release preflight rejects a JWT verification regression", async t => {
   const config = (await import("node:fs/promises")).readFile;
   const original = await config(file, "utf8");
   await writeFile(file, original.replace(
-    "[functions.track-alert]\\nverify_jwt = true",
-    "[functions.track-alert]\\nverify_jwt = false",
+    "[functions.track-alert]\nverify_jwt = true",
+    "[functions.track-alert]\nverify_jwt = false",
   ));
   const result = await runChecks(root);
   assert.ok(result.errors.some(error => error.includes("Unexpected verify_jwt setting for track-alert")));

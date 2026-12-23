@@ -84,7 +84,7 @@ serve(async (req: Request) => {
       const status = error.code === '23505' ? 409 : error.code === '42501' ? 403 : 500;
       return json({
         error: status === 409
-          ? 'The destination account has a conflicting guardian profile'
+          ? 'The destination account has conflicting records; no data was transferred'
           : status === 403
             ? 'These accounts cannot be safely transferred'
             : 'Account transfer failed; the guest account has not been deleted',

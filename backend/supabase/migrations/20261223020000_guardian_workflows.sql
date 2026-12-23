@@ -644,6 +644,7 @@ begin
   update public.guardians
   set is_verified = false,
       is_available = false,
+      last_location = null,
       revoked_at = now(),
       revoked_by = p_reviewer_user_id,
       revocation_reason = nullif(btrim(coalesce(p_reason, '')), ''),

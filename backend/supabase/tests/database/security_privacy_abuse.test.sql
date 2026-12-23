@@ -88,10 +88,14 @@ select throws_ok(
   '22023', 'Invalid rate limit arguments', 'invalid rate-limit inputs are rejected'
 );
 
+reset role;
 update public.api_rate_limit_buckets
 set expires_at = now() - interval '1 minute'
 where user_id = '00000000-0000-4000-8000-000000000901' and action = 'phase10_test';
+set local role service_role;
+select set_config('request.jwt.claim.role', 'service_role', true);
 select public.purge_expired_data();
+reset role;
 select is((select count(*)::integer from public.error_logs where service = 'phase10-test'),
   0, 'retention cleanup removes operational error logs after 30 days');
 select is((select count(*)::integer from public.device_tokens
@@ -103,6 +107,9 @@ select ok((select last_location is null and last_location_updated_at is null and
 select is((select count(*)::integer from public.api_rate_limit_buckets
   where user_id = '00000000-0000-4000-8000-000000000901' and action = 'phase10_test'),
   0, 'retention cleanup removes expired rate-limit buckets');
+
+set local role service_role;
+select set_config('request.jwt.claim.role', 'service_role', true);
 
 select throws_ok(
   $query$select public.erase_user_personal_data('00000000-0000-4000-8000-000000000902')$query$,

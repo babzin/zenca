@@ -234,6 +234,12 @@ begin
         where existing.alert_id = v_alert.id
           and existing.guardian_user_id = g.user_id
       )
+      and (
+        select count(*)
+        from public.guardian_alerts active_assignments
+        where active_assignments.guardian_user_id = g.user_id
+          and active_assignments.status in ('pending', 'accepted', 'en_route', 'arrived')
+      ) < 3
     order by extensions.st_distance(g.last_location, v_alert.location), g.last_active desc
     limit p_limit
   ),

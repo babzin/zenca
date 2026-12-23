@@ -75,6 +75,13 @@ $$;
 revoke all on function public.consume_rate_limit(uuid, text, integer, integer) from public, anon, authenticated;
 grant execute on function public.consume_rate_limit(uuid, text, integer, integer) to service_role;
 
+create table if not exists public.account_erasure_markers (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+alter table public.account_erasure_markers enable row level security;
+revoke all on public.account_erasure_markers from public, anon, authenticated, service_role;
+
 -- User-requested account erasure. Active emergencies, assignments and active
 -- staff roles must be safely resolved/revoked before erasure can proceed.
 create or replace function public.erase_user_personal_data(p_user_id uuid)
@@ -89,6 +96,7 @@ declare
   v_deleted_messages integer := 0;
   v_deleted_alerts integer := 0;
   v_deleted_devices integer := 0;
+  v_new_marker integer := 0;
 begin
   if coalesce(auth.role(), '') <> 'service_role' then
     raise exception 'Service role required' using errcode = '42501';
@@ -190,9 +198,16 @@ begin
   delete from public.citizen_devices where user_id = p_user_id;
   get diagnostics v_deleted_devices = row_count;
 
-  insert into public.audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
-  values (null, 'account_personal_data_erased', 'privacy_request', null,
-          jsonb_build_object('scope', 'user_personal_data'));
+  insert into public.account_erasure_markers (user_id)
+  values (p_user_id)
+  on conflict (user_id) do nothing;
+  get diagnostics v_new_marker = row_count;
+
+  if v_new_marker > 0 then
+    insert into public.audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
+    values (null, 'account_personal_data_erased', 'privacy_request', null,
+            jsonb_build_object('scope', 'user_personal_data'));
+  end if;
 
   return jsonb_build_object(
     'success', true,

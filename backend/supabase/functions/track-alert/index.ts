@@ -8,10 +8,19 @@ function corsHeadersFor(req: Request) {
   const configuredOrigins = [
     Deno.env.get('APP_ORIGIN') ?? '',
     ...(Deno.env.get('TRACKER_ALLOWED_ORIGINS') ?? '').split(','),
-  ].map((value) => value.trim()).filter(Boolean);
-  const originAllowed = !origin || configuredOrigins.length === 0 || configuredOrigins.includes(origin);
+  ].map((value) => value.trim()).filter(Boolean).map((value) => {
+    if (value === '*') return value;
+    try {
+      return new URL(value).origin;
+    } catch {
+      return value;
+    }
+  });
+  const wildcardAllowed = configuredOrigins.includes('*');
+  const originAllowed = !origin || configuredOrigins.length === 0
+    || wildcardAllowed || configuredOrigins.includes(origin);
   return {
-    ...(originAllowed ? { 'Access-Control-Allow-Origin': origin || '*' } : {}),
+    ...(originAllowed ? { 'Access-Control-Allow-Origin': wildcardAllowed ? '*' : (origin || '*') } : {}),
     'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
     'Vary': 'Origin',

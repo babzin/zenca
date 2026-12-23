@@ -153,7 +153,31 @@ serve(async (req: Request) => {
       console.error('Guardian alert transition failed:', error.code);
       return json({ error: mapped.message }, mapped.status);
     }
-    return json(data);
+
+    let notificationQueue: Record<string, unknown> = { status: 'not_attempted', queued: 0 };
+    const alertId = data?.alert_id;
+    if (validUuid(alertId)) {
+      const { data: queued, error: queueError } = await admin.rpc('enqueue_alert_notifications', {
+        p_alert_id: alertId,
+        p_event_type: 'guardian_status_updated',
+        p_actor_user_id: user.id,
+      });
+      if (queueError) {
+        console.error('Guardian status notification enqueue failed:', queueError.code);
+        notificationQueue = { status: 'enqueue_failed', queued: 0 };
+      } else {
+        const { data: workerData, error: workerError } = await admin.functions.invoke('process-notification-queue', {
+          body: { limit: 50 },
+        });
+        notificationQueue = {
+          status: 'queued',
+          queued: Number(queued?.queued ?? 0),
+          dispatch: workerError ? 'pending_worker' : 'worker_invoked',
+          accepted: Number(workerData?.accepted ?? 0),
+        };
+      }
+    }
+    return json({ ...data, notification_queue: notificationQueue });
   } catch (error) {
     console.error('Guardian workflow request failed:', error instanceof Error ? error.message : 'unknown');
     return json({ error: 'Invalid guardian workflow request' }, 400);

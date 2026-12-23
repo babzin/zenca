@@ -172,21 +172,21 @@ select throws_ok(
 );
 
 select throws_ok(
-  $select public.submit_guardian_application(
+  $$select public.submit_guardian_application(
     '00000000-0000-4000-8000-000000000106',
     '00000000-0000-4000-8000-000000000116',
     repeat('f', 64),
     'Unverified Email Applicant',
     '+2348000000601',
     'other', null, null, null, null, null, null, null
-  )$,
+  )$$,
   '42501',
   null,
   'an account without a confirmed email cannot submit a guardian application'
 );
 
 select throws_ok(
-  $select public.submit_guardian_application(
+  $$select public.submit_guardian_application(
     '00000000-0000-4000-8000-000000000104',
     '00000000-0000-4000-8000-000000000114',
     repeat('d', 64),

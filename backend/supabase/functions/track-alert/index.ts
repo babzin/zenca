@@ -133,7 +133,7 @@ serve(async (req: Request) => {
     if (guardianIds.length > 0) {
       const { data, error } = await admin
         .from('guardians')
-        .select('id, full_name, last_location')
+        .select('id, full_name, last_location, last_location_updated_at')
         .in('id', guardianIds);
       if (error) {
         console.error('Tracker guardian lookup failed:', error.code);
@@ -150,7 +150,9 @@ serve(async (req: Request) => {
         assigned_at: item.created_at,
         name: guardian?.full_name ?? 'Assigned guardian',
         location: ['accepted', 'en_route', 'arrived'].includes(item.status)
-          ? guardian?.last_location ?? null
+          && guardian?.last_location_updated_at
+          && new Date(guardian.last_location_updated_at).getTime() >= Date.now() - 5 * 60 * 1000
+          ? guardian.last_location ?? null
           : null,
       };
     });

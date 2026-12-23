@@ -5,6 +5,7 @@ import { RoleProvider } from './hooks/useRole';
 import Layout from './components/Layout';
 import Login from './pages/Login';
 import Signup from './pages/Signup';
+import ForgotPassword from './pages/ForgotPassword';
 import CitizenDashboard from './pages/CitizenDashboard';
 import GuardianDashboard from './pages/GuardianDashboard';
 import AdminDashboard from './pages/AdminDashboard';
@@ -24,39 +25,40 @@ export default function App() {
           <Routes>
             <Route path="/login" element={<Login />} />
             <Route path="/signup" element={<Signup />} />
+            <Route path="/forgot-password" element={<ForgotPassword />} />
             <Route path="/subscribe" element={<AgencySubscriptionScreen />} />
-            <Route path="/" element={<Navigate to="/citizen" />} />
+            <Route path="/" element={<Navigate to="/citizen" replace />} />
             <Route element={<Layout />}>
               <Route path="/citizen" element={<CitizenDashboard />} />
               <Route
                 path="/guardian"
-                element={
+                element={(
                   <ProtectedRoute requiredRole="guardian">
                     <GuardianDashboard />
                   </ProtectedRoute>
-                }
+                )}
               />
               <Route
                 path="/admin"
-                element={
+                element={(
                   <ProtectedRoute requiredRole="admin">
                     <AdminDashboard />
                   </ProtectedRoute>
-                }
+                )}
               />
               <Route path="/alert/:id" element={<AlertDetail />} />
               <Route
                 path="/guardian/apply"
-                element={
+                element={(
                   <ProtectedRoute requiredRole="citizen">
                     <GuardianApplication />
                   </ProtectedRoute>
-                }
+                )}
               />
               <Route path="/contacts" element={<TrustedContacts />} />
               <Route path="/settings" element={<Settings />} />
             </Route>
-            <Route path="*" element={<Navigate to="/citizen" />} />
+            <Route path="*" element={<Navigate to="/citizen" replace />} />
           </Routes>
           <Toaster
             position="top-center"

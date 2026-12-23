@@ -1,14 +1,20 @@
-// src/services/trustedContacts.js
 import { supabase } from './supabase';
 import { getDeviceUUID } from './device';
 
+async function getCurrentUserId() {
+  const { data, error } = await supabase.auth.getUser();
+  if (error) throw error;
+  if (!data.user?.id) throw new Error('Authentication required.');
+  return data.user.id;
+}
+
 export const getTrustedContacts = async () => {
   try {
-    const device_uuid = await getDeviceUUID();
+    const userId = await getCurrentUserId();
     const { data, error } = await supabase
       .from('trusted_contacts')
       .select('*')
-      .eq('device_uuid', device_uuid)
+      .eq('user_id', userId)
       .order('is_primary', { ascending: false });
     if (error) throw error;
     return data || [];
@@ -25,8 +31,8 @@ export const addTrustedContact = async (name, phone, relationship, isPrimary = f
       .from('trusted_contacts')
       .insert({
         device_uuid,
-        name,
-        phone,
+        name: name.trim(),
+        phone: phone.trim(),
         relationship,
         is_primary: isPrimary,
       })
@@ -42,12 +48,12 @@ export const addTrustedContact = async (name, phone, relationship, isPrimary = f
 
 export const updateTrustedContact = async (id, name, phone, relationship, isPrimary) => {
   try {
-    const device_uuid = await getDeviceUUID();
+    const userId = await getCurrentUserId();
     const { data, error } = await supabase
       .from('trusted_contacts')
-      .update({ name, phone, relationship, is_primary: isPrimary })
+      .update({ name: name.trim(), phone: phone.trim(), relationship, is_primary: isPrimary })
       .eq('id', id)
-      .eq('device_uuid', device_uuid)
+      .eq('user_id', userId)
       .select()
       .single();
     if (error) throw error;
@@ -60,12 +66,12 @@ export const updateTrustedContact = async (id, name, phone, relationship, isPrim
 
 export const deleteTrustedContact = async (id) => {
   try {
-    const device_uuid = await getDeviceUUID();
+    const userId = await getCurrentUserId();
     const { error } = await supabase
       .from('trusted_contacts')
       .delete()
       .eq('id', id)
-      .eq('device_uuid', device_uuid);
+      .eq('user_id', userId);
     if (error) throw error;
     return true;
   } catch (err) {

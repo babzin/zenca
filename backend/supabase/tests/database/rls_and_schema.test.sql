@@ -125,6 +125,7 @@ select ok((
   from public.nearby_alerts(6.5244, 3.3792, 1000, 20, 0)
   limit 1
 ), 'nearby-alert RPC returns a snapped location rather than exact coordinates');
+set constraints trusted_contacts_device_owner_fk immediate;
 select throws_ok(
   'insert into public.trusted_contacts (device_uuid, name, phone) values (''00000000-0000-4000-8000-000000000011'', ''Cross-user attempt'', ''+2348000000099'')',
   '23503',

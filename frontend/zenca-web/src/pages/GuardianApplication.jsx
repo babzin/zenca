@@ -125,7 +125,7 @@ export default function GuardianApplication() {
     );
   }
 
-  if (application?.status === 'approved') {
+  if (application?.status === 'approved' && application.guardian_profile?.is_verified === true && !application.guardian_profile?.revoked_at) {
     return (
       <div className="max-w-2xl mx-auto rounded-lg bg-white dark:bg-gray-800 p-6 shadow">
         <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Guardian application approved</h1>
@@ -158,6 +158,13 @@ export default function GuardianApplication() {
         <div className="mt-3 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:bg-red-950 dark:text-red-200">
           Your previous application was not approved. You may submit a new application with a new invitation.
           {application.review_notes && <p className="mt-2">Review note: {application.review_notes}</p>}
+        </div>
+      )}
+
+      {application?.status === 'approved' && application.guardian_profile?.revoked_at && (
+        <div className="mt-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">
+          Your previous guardian access has been revoked. You cannot respond to alerts; a new invitation and review are required before access can be restored.
+          {application.guardian_profile.revocation_reason && <p className="mt-2">Reason: {application.guardian_profile.revocation_reason}</p>}
         </div>
       )}
       {application?.status === 'withdrawn' && (

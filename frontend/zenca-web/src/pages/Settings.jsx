@@ -127,8 +127,21 @@ export default function Settings() {
           ...(!user?.is_anonymous ? { password: deletePassword } : {}),
         },
       });
-      if (error || data?.success !== true) {
-        throw new Error(data?.error || error?.message || 'Account deletion could not be completed.');
+      if (error) {
+        let serverMessage = '';
+        const errorContext = (error as { context?: Response }).context;
+        if (errorContext) {
+          try {
+            const responseBody = await errorContext.clone().json();
+            serverMessage = typeof responseBody?.error === 'string' ? responseBody.error : '';
+          } catch {
+            serverMessage = '';
+          }
+        }
+        throw new Error(serverMessage || error.message || 'Account deletion could not be completed.');
+      }
+      if (data?.success !== true) {
+        throw new Error(data?.error || 'Account deletion could not be completed.');
       }
       localStorage.clear();
       window.location.replace('/');

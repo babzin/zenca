@@ -120,22 +120,18 @@ serve(async (req: Request) => {
       }
     }
 
-    const location = hasLat ? `POINT(${lng} ${lat})` : undefined;
     let tokenRegistered = false;
-    if (typeof fcm_token === 'string' && fcm_token.length > 0) {
-      const tokenPayload: Record<string, unknown> = {
-        user_id: userId,
-        device_uuid,
-        fcm_token,
-        platform: platform ?? 'web',
-        last_seen_at: now,
-        token_updated_at: now,
-        is_active: true,
-      };
-      if (location) tokenPayload.last_location = location;
+    let locationRegistered = false;
 
-      const { error: tokenError } = await admin.from('device_tokens')
-        .upsert(tokenPayload, { onConflict: 'device_uuid' });
+    if (typeof fcm_token === 'string' && fcm_token.length > 0) {
+      const { data: tokenData, error: tokenError } = await admin.rpc('register_device_token', {
+        p_user_id: userId,
+        p_device_uuid: device_uuid,
+        p_fcm_token: fcm_token,
+        p_platform: platform ?? 'web',
+        p_lat: hasLat ? lat : null,
+        p_lng: hasLng ? lng : null,
+      });
       if (tokenError) {
         console.error('Push token registration failed:', tokenError.code);
         return json({
@@ -144,23 +140,28 @@ serve(async (req: Request) => {
           device_registered: true,
           token_registered: false,
           push_error: tokenError.code === '23505'
-            ? 'This push token is already registered to another device'
+            ? 'This push token is already registered to another active device'
             : 'Could not register push notifications',
-        });
+        }, tokenError.code === '23505' ? 409 : 500);
       }
-      tokenRegistered = true;
-    } else if (location) {
-      const { error: locationError } = await admin.from('device_tokens')
-        .update({ last_location: location, last_seen_at: now })
-        .eq('device_uuid', device_uuid)
-        .eq('user_id', userId);
+      tokenRegistered = tokenData?.token_registered === true;
+      locationRegistered = hasLat && hasLng;
+    } else if (hasLat && hasLng) {
+      const { error: locationError } = await admin.rpc('update_device_location', {
+        p_user_id: userId,
+        p_device_uuid: device_uuid,
+        p_lat: lat,
+        p_lng: lng,
+      });
       if (locationError) {
-        console.error('Device location update failed:', locationError.code);
-        return json({ success: true, device_uuid, device_registered: true, token_registered: false, location_error: 'Could not update device location' });
+        // Device registration is still successful when push has not been enabled.
+        console.warn('Device location was not updated:', locationError.code);
+      } else {
+        locationRegistered = true;
       }
     }
 
-    return json({ success: true, device_uuid, token_registered: tokenRegistered });
+    return json({ success: true, device_uuid, token_registered: tokenRegistered, location_registered: locationRegistered });
   } catch (error) {
     console.error('Device registration request failed:', error instanceof Error ? error.message : 'unknown');
     return json({ error: 'Invalid device registration request' }, 400);

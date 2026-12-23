@@ -1,39 +1,36 @@
-import React, { useState, useEffect } from 'react';
-import { supabase } from '../services/supabase';
-import { getDeviceUUID } from '../services/device';
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  getTrustedContacts,
+  addTrustedContact,
+  updateTrustedContact,
+  deleteTrustedContact,
+} from '../services/trustedContacts';
 import { showToast } from '../utils/toast';
 import ZencaLoader from '../components/ZencaLoader';
 
 export default function TrustedContacts() {
   const [contacts, setContacts] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [deviceUuid, setDeviceUuid] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState(null);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [relationship, setRelationship] = useState('');
   const [isPrimary, setIsPrimary] = useState(false);
   const [editingId, setEditingId] = useState(null);
 
-  const loadContacts = async () => {
+  const loadContacts = useCallback(async () => {
     try {
-      const uuid = deviceUuid || await getDeviceUUID();
-      setDeviceUuid(uuid);
-      const { data, error } = await supabase
-        .from('trusted_contacts')
-        .select('*')
-        .eq('device_uuid', uuid)
-        .order('is_primary', { ascending: false });
-      if (error) throw error;
-      setContacts(data || []);
+      const data = await getTrustedContacts();
+      setContacts(data);
     } catch (error) {
-      showToast.error('Could not load trusted contacts.');
-      console.error('Failed to load trusted contacts:', error);
+      showToast.error(error.message || 'Could not load trusted contacts.');
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  useEffect(() => { loadContacts(); }, []);
+  useEffect(() => { loadContacts(); }, [loadContacts]);
 
   const resetForm = () => {
     setName('');
@@ -43,54 +40,42 @@ export default function TrustedContacts() {
     setEditingId(null);
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const handleSubmit = async (event) => {
+    event.preventDefault();
     if (!name.trim() || !phone.trim()) {
       showToast.error('Name and phone are required.');
       return;
     }
+    setSaving(true);
     try {
-      const uuid = deviceUuid || await getDeviceUUID();
-      setDeviceUuid(uuid);
       if (editingId) {
-        const { error } = await supabase
-          .from('trusted_contacts')
-          .update({ name: name.trim(), phone: phone.trim(), relationship, is_primary: isPrimary })
-          .eq('id', editingId)
-          .eq('device_uuid', uuid);
-        if (error) throw error;
+        await updateTrustedContact(editingId, name, phone, relationship, isPrimary);
         showToast.success('Contact updated.');
       } else {
-        const { error } = await supabase.from('trusted_contacts').insert({
-          device_uuid: uuid,
-          name: name.trim(),
-          phone: phone.trim(),
-          relationship,
-          is_primary: isPrimary,
-        });
-        if (error) throw error;
+        await addTrustedContact(name, phone, relationship, isPrimary);
         showToast.success('Contact added.');
       }
       resetForm();
       await loadContacts();
     } catch (error) {
       showToast.error(error.message || 'Could not save contact.');
+    } finally {
+      setSaving(false);
     }
   };
 
-  const deleteContact = async (id) => {
-    if (!deviceUuid || !window.confirm('Delete this contact?')) return;
+  const handleDelete = async (id) => {
+    if (!window.confirm('Delete this trusted contact?')) return;
+    setDeletingId(id);
     try {
-      const { error } = await supabase
-        .from('trusted_contacts')
-        .delete()
-        .eq('id', id)
-        .eq('device_uuid', deviceUuid);
-      if (error) throw error;
-      await loadContacts();
+      await deleteTrustedContact(id);
+      setContacts((current) => current.filter((contact) => contact.id !== id));
+      if (editingId === id) resetForm();
       showToast.success('Contact deleted.');
     } catch (error) {
       showToast.error(error.message || 'Could not delete contact.');
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -107,34 +92,50 @@ export default function TrustedContacts() {
   return (
     <div className="max-w-2xl mx-auto">
       <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Trusted Contacts</h1>
+      <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">
+        These contacts are attached to your signed-in account, not just one device. You can choose one primary contact.
+      </p>
       <form onSubmit={handleSubmit} className="mt-4 bg-white dark:bg-gray-800 p-4 rounded-lg shadow space-y-3">
-        <input type="text" placeholder="Name" className="w-full border border-gray-300 dark:border-gray-600 rounded-md p-2 dark:bg-gray-700 dark:text-white" value={name} onChange={(e) => setName(e.target.value)} required />
-        <input type="tel" placeholder="Phone Number" className="w-full border border-gray-300 dark:border-gray-600 rounded-md p-2 dark:bg-gray-700 dark:text-white" value={phone} onChange={(e) => setPhone(e.target.value)} required />
-        <input type="text" placeholder="Relationship (e.g., Family, Friend)" className="w-full border border-gray-300 dark:border-gray-600 rounded-md p-2 dark:bg-gray-700 dark:text-white" value={relationship} onChange={(e) => setRelationship(e.target.value)} />
-        <label className="flex items-center space-x-2">
-          <input type="checkbox" checked={isPrimary} onChange={(e) => setIsPrimary(e.target.checked)} />
-          <span className="text-gray-700 dark:text-gray-300">Set as primary</span>
+        <div>
+          <label htmlFor="trustedName" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Name *</label>
+          <input id="trustedName" type="text" maxLength={120} autoComplete="name" placeholder="Contact name" className="mt-1 w-full border border-gray-300 dark:border-gray-600 rounded-md p-2 dark:bg-gray-700 dark:text-white" value={name} onChange={(event) => setName(event.target.value)} required />
+        </div>
+        <div>
+          <label htmlFor="trustedPhone" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Phone number *</label>
+          <input id="trustedPhone" type="tel" maxLength={32} autoComplete="tel" placeholder="Phone number" className="mt-1 w-full border border-gray-300 dark:border-gray-600 rounded-md p-2 dark:bg-gray-700 dark:text-white" value={phone} onChange={(event) => setPhone(event.target.value)} required />
+        </div>
+        <div>
+          <label htmlFor="trustedRelationship" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Relationship</label>
+          <input id="trustedRelationship" type="text" maxLength={80} placeholder="Family, friend, colleague…" className="mt-1 w-full border border-gray-300 dark:border-gray-600 rounded-md p-2 dark:bg-gray-700 dark:text-white" value={relationship} onChange={(event) => setRelationship(event.target.value)} />
+        </div>
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={isPrimary} onChange={(event) => setIsPrimary(event.target.checked)} />
+          <span className="text-sm text-gray-700 dark:text-gray-300">Set as primary contact</span>
         </label>
-        <button type="submit" className="bg-primary hover:bg-red-700 text-white px-4 py-2 rounded-md">
-          {editingId ? 'Update' : 'Add'} Contact
-        </button>
-        {editingId && <button type="button" className="ml-2 text-sm text-gray-500" onClick={resetForm}>Cancel</button>}
+        <div className="flex gap-2">
+          <button type="submit" disabled={saving} className="bg-primary hover:bg-red-700 text-white px-4 py-2 rounded-md disabled:opacity-50">
+            {saving ? 'Saving…' : editingId ? 'Update contact' : 'Add contact'}
+          </button>
+          {editingId && <button type="button" disabled={saving} className="text-sm text-gray-500" onClick={resetForm}>Cancel</button>}
+        </div>
       </form>
       <div className="mt-6 space-y-2">
-        {contacts.map(contact => (
-          <div key={contact.id} className="bg-white dark:bg-gray-800 p-3 rounded-lg shadow flex justify-between items-center">
-            <div>
-              <p className="font-semibold text-gray-900 dark:text-white">{contact.name}</p>
-              <p className="text-sm text-gray-500 dark:text-gray-400">{contact.phone} {contact.is_primary && '(Primary)'}</p>
-              <p className="text-xs text-gray-400 dark:text-gray-500">{contact.relationship}</p>
+        {contacts.map((contact) => (
+          <div key={contact.id} className="bg-white dark:bg-gray-800 p-3 rounded-lg shadow flex justify-between items-center gap-3">
+            <div className="min-w-0">
+              <p className="font-semibold text-gray-900 dark:text-white break-words">{contact.name} {contact.is_primary && <span className="text-xs text-green-700 dark:text-green-300">(Primary)</span>}</p>
+              <p className="text-sm text-gray-500 dark:text-gray-400">{contact.phone}</p>
+              {contact.relationship && <p className="text-xs text-gray-400 dark:text-gray-500">{contact.relationship}</p>}
             </div>
-            <div className="space-x-2">
-              <button onClick={() => editContact(contact)} className="text-blue-600 hover:underline text-sm">Edit</button>
-              <button onClick={() => deleteContact(contact.id)} className="text-red-600 hover:underline text-sm">Delete</button>
+            <div className="flex gap-3 shrink-0">
+              <button type="button" onClick={() => editContact(contact)} className="text-blue-600 hover:underline text-sm">Edit</button>
+              <button type="button" disabled={deletingId === contact.id} onClick={() => handleDelete(contact.id)} className="text-red-600 hover:underline text-sm disabled:opacity-50">
+                {deletingId === contact.id ? 'Deleting…' : 'Delete'}
+              </button>
             </div>
           </div>
         ))}
-        {contacts.length === 0 && <p className="text-gray-500 dark:text-gray-400">No contacts added yet.</p>}
+        {contacts.length === 0 && <p className="text-gray-500 dark:text-gray-400">No trusted contacts added yet.</p>}
       </div>
     </div>
   );

@@ -36,28 +36,28 @@ serve(async (req: Request) => {
   if (req.method !== 'POST') return response(req,{ error: 'Method not allowed' }, 405);
 
   const authorization = req.headers.get('Authorization');
-  if (!authorization?.startsWith('Bearer ')) return json({ error: 'Sign in to view this tracking page' }, 401);
+  if (!authorization?.startsWith('Bearer ')) return response(req, { error: 'Sign in to view this tracking page' }, 401);
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? Deno.env.get('URL');
   const anonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? Deno.env.get('ANON_KEY');
   const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SERVICE_ROLE_KEY');
   if (!supabaseUrl || !anonKey || !serviceRoleKey) {
     console.error('Tracker environment is incomplete');
-    return json({ error: 'Tracking is temporarily unavailable' }, 503);
+    return response(req, { error: 'Tracking is temporarily unavailable' }, 503);
   }
 
   try {
     const rawBody = await req.text();
-    if (rawBody.length > 2048) return json({ error: 'Request too large' }, 413);
+    if (rawBody.length > 2048) return response(req, { error: 'Request too large' }, 413);
     const body = JSON.parse(rawBody);
-    if (!validUuid(body?.alert_id)) return json({ error: 'Invalid alert identifier' }, 400);
+    if (!validUuid(body?.alert_id)) return response(req, { error: 'Invalid alert identifier' }, 400);
 
     const authClient = createClient(supabaseUrl, anonKey, {
       auth: { persistSession: false, autoRefreshToken: false },
       global: { headers: { Authorization: authorization } },
     });
     const { data: authData, error: authError } = await authClient.auth.getUser();
-    if (authError || !authData.user) return json({ error: 'Invalid or expired session' }, 401);
+    if (authError || !authData.user) return response(req, { error: 'Invalid or expired session' }, 401);
 
     const admin = createClient(supabaseUrl, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
@@ -73,9 +73,9 @@ serve(async (req: Request) => {
 
     if (alertError) {
       console.error('Tracker alert lookup failed:', alertError.code);
-      return json({ error: 'Could not load tracking information' }, 500);
+      return response(req, { error: 'Could not load tracking information' }, 500);
     }
-    if (!alert) return json({ error: 'Alert not found' }, 404);
+    if (!alert) return response(req, { error: 'Alert not found' }, 404);
 
     const { data: assignments, error: assignmentError } = await admin
       .from('guardian_alerts')
@@ -85,7 +85,7 @@ serve(async (req: Request) => {
 
     if (assignmentError) {
       console.error('Tracker assignment lookup failed:', assignmentError.code);
-      return json({ error: 'Could not load responder information' }, 500);
+      return response(req, { error: 'Could not load responder information' }, 500);
     }
 
     const ownAssignment = (assignments ?? []).some((item) =>
@@ -100,7 +100,7 @@ serve(async (req: Request) => {
 
     if (staffError) {
       console.error('Tracker staff lookup failed:', staffError.code);
-      return json({ error: 'Could not verify tracking permissions' }, 500);
+      return response(req, { error: 'Could not verify tracking permissions' }, 500);
     }
 
     if (staff?.is_active === true && staff.role === 'platform_admin') {
@@ -114,7 +114,7 @@ serve(async (req: Request) => {
         .limit(1);
       if (agencyError) {
         console.error('Tracker agency authorization failed:', agencyError.code);
-        return json({ error: 'Could not verify tracking permissions' }, 500);
+        return response(req, { error: 'Could not verify tracking permissions' }, 500);
       }
       staffAllowed = (agencyAssignments ?? []).length > 0
         && ['agency_staff', 'agency_admin'].includes(staff.role);
@@ -122,7 +122,7 @@ serve(async (req: Request) => {
 
     const alertOwner = alert.user_id === userId;
     if (!alertOwner && !ownAssignment && !staffAllowed) {
-      return json({ error: 'You are not authorized to view this alert' }, 403);
+      return response(req, { error: 'You are not authorized to view this alert' }, 403);
     }
 
     const visibleAssignments = alertOwner || staffAllowed
@@ -145,7 +145,7 @@ serve(async (req: Request) => {
         .in('id', guardianIds);
       if (error) {
         console.error('Tracker guardian lookup failed:', error.code);
-        return json({ error: 'Could not load responder location' }, 500);
+        return response(req, { error: 'Could not load responder location' }, 500);
       }
       guardianRows = data ?? [];
     }
@@ -173,7 +173,7 @@ serve(async (req: Request) => {
       };
     });
 
-    return json({
+    return response(req, {
       success: true,
       viewer_role: alertOwner ? 'owner' : ownAssignment ? 'guardian' : staffAllowed ? 'staff' : 'unknown',
       alert: {
@@ -190,6 +190,6 @@ serve(async (req: Request) => {
     });
   } catch (error) {
     console.error('Tracker request failed:', error instanceof Error ? error.message : 'unknown');
-    return json({ error: 'Invalid tracking request' }, 400);
+    return response(req, { error: 'Invalid tracking request' }, 400);
   }
 });

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { getDeviceUUID } from '../services/device';
 import { getEmergencyNumber } from '../services/emergencyNumber';
+import { enablePushNotifications, disablePushNotifications, isPushEnabledOnThisDevice, isFirebaseMessagingConfigured } from '../services/notifications';
 
 export default function Settings() {
   const { user, deviceReady, deviceError, deviceRegistering, retryDeviceRegistration, setPassword } = useAuth();
@@ -14,6 +15,11 @@ export default function Settings() {
   const [passwordMessage, setPasswordMessage] = useState('');
   const [passwordError, setPasswordError] = useState('');
   const [passwordLoading, setPasswordLoading] = useState(false);
+  const [pushEnabled, setPushEnabled] = useState(() => isPushEnabledOnThisDevice());
+  const [pushPermission, setPushPermission] = useState(() => typeof Notification === 'undefined' ? 'unsupported' : Notification.permission);
+  const [pushLoading, setPushLoading] = useState(false);
+  const [pushMessage, setPushMessage] = useState('');
+  const [pushError, setPushError] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -37,6 +43,40 @@ export default function Settings() {
     document.documentElement.classList.toggle('dark', darkMode);
     localStorage.setItem('theme', darkMode ? 'dark' : 'light');
   }, [darkMode]);
+
+  const handleEnablePush = async () => {
+    setPushLoading(true);
+    setPushMessage('');
+    setPushError('');
+    try {
+      const result = await enablePushNotifications();
+      setPushEnabled(true);
+      setPushPermission('granted');
+      setPushMessage(result.locationEnabled
+        ? 'Emergency notifications are enabled. Nearby alerts can reach this device while its location remains fresh.'
+        : 'Push notifications are enabled. Location was not shared, so nearby broadcast targeting is unavailable on this device.');
+    } catch (error) {
+      setPushError(error.message || 'Could not enable push notifications.');
+      if (typeof Notification !== 'undefined') setPushPermission(Notification.permission);
+    } finally {
+      setPushLoading(false);
+    }
+  };
+
+  const handleDisablePush = async () => {
+    setPushLoading(true);
+    setPushMessage('');
+    setPushError('');
+    try {
+      await disablePushNotifications();
+      setPushEnabled(false);
+      setPushMessage('Zenca will no longer send push notifications to this device. Browser permission itself remains under your browser settings.');
+    } catch (error) {
+      setPushError(error.message || 'Could not disable push notifications.');
+    } finally {
+      setPushLoading(false);
+    }
+  };
 
   const handleSetPassword = async (event) => {
     event.preventDefault();
@@ -102,6 +142,49 @@ export default function Settings() {
           >
             {darkMode ? '🌙' : '☀️'}
           </button>
+        </div>
+
+        <div className="border-t border-gray-200 dark:border-gray-700 pt-4 space-y-2">
+          <div>
+            <h2 className="font-semibold text-gray-900 dark:text-white">Emergency notifications</h2>
+            <p className="text-sm text-gray-600 dark:text-gray-300 mt-1">
+              Receive emergency alerts, guardian assignments and secure chat updates on this device.
+            </p>
+          </div>
+          <p className="text-xs text-gray-500 dark:text-gray-400">
+            Browser permission: {pushPermission}. Location access is optional. If granted, Zenca refreshes this device's location while the app is open to select nearby alerts; your precise location is not shown to other citizens.
+          </p>
+          {!isFirebaseMessagingConfigured() && (
+            <p className="text-sm text-amber-700 dark:text-amber-300">
+              Push delivery is not configured for this deployment yet.
+            </p>
+          )}
+          {pushEnabled ? (
+            <button
+              type="button"
+              onClick={handleDisablePush}
+              disabled={pushLoading}
+              className="rounded-md bg-gray-700 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+            >
+              {pushLoading ? 'Updating...' : 'Disable on this device'}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handleEnablePush}
+              disabled={pushLoading || !isFirebaseMessagingConfigured() || pushPermission === 'unsupported'}
+              className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+            >
+              {pushLoading ? 'Enabling...' : 'Enable emergency notifications'}
+            </button>
+          )}
+          {pushMessage && <p role="status" className="text-sm text-green-700 dark:text-green-400">{pushMessage}</p>}
+          {pushError && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{pushError}</p>}
+          {pushPermission === 'denied' && (
+            <p className="text-xs text-gray-500 dark:text-gray-400">
+              Notifications are blocked by the browser. Change this site's notification permission in your browser settings, then return here.
+            </p>
+          )}
         </div>
 
         <div className="border-t border-gray-200 dark:border-gray-700 pt-4 space-y-1">

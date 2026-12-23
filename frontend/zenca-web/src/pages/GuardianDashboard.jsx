@@ -35,15 +35,14 @@ export default function GuardianDashboard() {
 
       try {
         const guardian = await getGuardianProfile();
+        if (!active) return;
         if (!guardian?.is_verified) {
-          if (active) {
-            showToast.error('A verified guardian profile is required.');
-            navigate('/citizen', { replace: true });
-          }
+          showToast.error('A verified guardian profile is required.');
+          navigate('/citizen', { replace: true });
           return;
         }
 
-        if (active) setAvailability(guardian.is_available === true);
+        setAvailability(guardian.is_available === true);
 
         subscription = supabase
           .channel(`guardian-alerts-${user.id}`)

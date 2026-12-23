@@ -341,6 +341,16 @@ begin
   if v_application.status <> 'pending' then
     raise exception 'Application is no longer pending' using errcode = '23514';
   end if;
+  if not exists (
+    select 1 from public.guardian_invites gi
+    where gi.application_id = v_application.id
+      and gi.used_by = v_application.user_id
+      and gi.eligibility_verified_by is not null
+      and gi.eligibility_verified_at is not null
+      and char_length(gi.eligibility_verification_reference) >= 6
+  ) then
+    raise exception 'Required guardian eligibility verification record is missing' using errcode = '42501';
+  end if;
 
   if p_decision = 'approved' then
     select * into v_guardian

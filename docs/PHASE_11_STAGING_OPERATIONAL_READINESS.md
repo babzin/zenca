@@ -1,6 +1,6 @@
 # Zenca Phase 11 — Staging and Operational Readiness
 
-**Status:** Implementation in progress on `feat/phase-11-staging-operational-readiness`. This phase adds a repeatable source/deployment preflight and a controlled staging rehearsal procedure. It does not deploy or mutate a live Supabase/Firebase project.
+**Status:** Source implementation and automated validation complete in [PR #21](https://github.com/babzin/zenca/pull/21). Live staging rehearsal remains a deployment prerequisite. This phase does not deploy or mutate a live Supabase/Firebase project.
 
 ## Why this phase exists
 
@@ -115,6 +115,7 @@ Public anon/publishable keys are intended for browser use but still rely on the 
 
 ## 6. Evidence and limits
 
+- GitHub Actions run [51426972152](https://github.com/babzin/zenca/actions/runs/51426972152) passed all four jobs: release preflight and negative tests, database migrations/pgTAP, Edge Function type checks and frontend build/dependency audit.
 - The automated source preflight and its negative tests are part of core CI in this phase.
 - The existing database migration/pgTAP, Deno type-check, privacy-helper, notification-auth, frontend build and dependency audit jobs remain in the CI gate.
 - Passing CI is not a live staging rehearsal, Firebase delivery test, production deployment, penetration test or legal certification.

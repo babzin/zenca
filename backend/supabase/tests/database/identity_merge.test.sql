@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(15);
+select plan(16);
 
 select ok(has_function_privilege('service_role',
   'public.merge_anonymous_account(uuid,uuid)', 'EXECUTE'),
@@ -120,6 +120,10 @@ select is((select count(*)::integer from public.notification_deliveries
 select is((select count(*)::integer from public.audit_logs
   where actor_user_id = '00000000-0000-4000-8000-000000000101'), 1,
   'audit history retains the original actor identity');
+select is((select count(*)::integer from public.audit_logs
+  where actor_user_id = '00000000-0000-4000-8000-000000000102'
+    and action = 'anonymous_account_merged'), 1,
+  'successful account transfers create an audit event');
 
 set local role service_role;
 select set_config('request.jwt.claim.role', 'service_role', true);

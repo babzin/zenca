@@ -219,6 +219,23 @@ create table if not exists public.agencies (
   constraint agencies_name_length check (char_length(name) between 1 and 180)
 );
 
+create table if not exists public.agency_alerts (
+  id uuid primary key default gen_random_uuid(),
+  alert_id uuid not null references public.alerts(id) on delete cascade,
+  agency_id uuid not null references public.agencies(id) on delete cascade,
+  assigned_by uuid references auth.users(id) on delete set null,
+  status text not null default 'assigned'
+    check (status in ('assigned', 'acknowledged', 'responding', 'resolved', 'cancelled')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint agency_alerts_one_assignment unique (alert_id, agency_id)
+);
+
+create index if not exists agency_alerts_agency_created_idx
+  on public.agency_alerts(agency_id, created_at desc);
+create index if not exists agency_alerts_alert_status_idx
+  on public.agency_alerts(alert_id, status);
+
 create table if not exists public.staff_members (
   user_id uuid primary key references auth.users(id) on delete cascade,
   agency_id uuid references public.agencies(id) on delete set null,
@@ -353,6 +370,10 @@ create trigger agencies_set_updated_at
 before update on public.agencies
 for each row execute function public.set_updated_at();
 
+create trigger agency_alerts_set_updated_at
+before update on public.agency_alerts
+for each row execute function public.set_updated_at();
+
 create trigger staff_members_set_updated_at
 before update on public.staff_members
 for each row execute function public.set_updated_at();
@@ -373,6 +394,7 @@ alter table public.guardian_applications enable row level security;
 alter table public.guardians enable row level security;
 alter table public.guardian_alerts enable row level security;
 alter table public.agencies enable row level security;
+alter table public.agency_alerts enable row level security;
 alter table public.staff_members enable row level security;
 alter table public.chat_messages enable row level security;
 alter table public.notification_deliveries enable row level security;
@@ -444,6 +466,19 @@ create policy agencies_select_active
   on public.agencies for select to authenticated
   using (is_active = true);
 
+create policy agency_alerts_select_assigned_staff
+  on public.agency_alerts for select to authenticated
+  using (
+    (select public.has_staff_role(array['platform_admin']))
+    or exists (
+      select 1 from public.staff_members sm
+      where sm.user_id = (select auth.uid())
+        and sm.is_active = true
+        and sm.agency_id = agency_alerts.agency_id
+        and sm.role in ('agency_staff', 'agency_admin')
+    )
+  );
+
 create policy staff_members_select_self
   on public.staff_members for select to authenticated
   using (user_id = (select auth.uid()));
@@ -462,7 +497,16 @@ create policy chat_messages_select_participant
         and ga.guardian_user_id = (select auth.uid())
         and ga.status in ('accepted', 'en_route', 'arrived', 'completed')
     )
-    or (select public.has_staff_role(array['agency_staff', 'agency_admin', 'platform_admin']))
+    or (select public.has_staff_role(array['platform_admin']))
+    or exists (
+      select 1
+      from public.agency_alerts aa
+      join public.staff_members sm on sm.agency_id = aa.agency_id
+      where aa.alert_id = chat_messages.alert_id
+        and sm.user_id = (select auth.uid())
+        and sm.is_active = true
+        and sm.role in ('agency_staff', 'agency_admin')
+    )
   );
 
 -- No client-facing policies are intentionally created for device tokens,
@@ -508,6 +552,7 @@ grant insert (
 grant select on public.guardians to authenticated;
 grant select on public.guardian_alerts to authenticated;
 grant select on public.agencies to authenticated;
+grant select on public.agency_alerts to authenticated;
 grant select on public.staff_members to authenticated;
 grant select on public.chat_messages to authenticated;
 
@@ -515,7 +560,7 @@ grant select on public.chat_messages to authenticated;
 revoke all on public.device_tokens, public.notification_deliveries, public.audit_logs, public.error_logs
   from anon, authenticated;
 revoke insert, update, delete on public.citizen_devices, public.guardians,
-  public.guardian_alerts, public.agencies, public.staff_members, public.chat_messages
+  public.guardian_alerts, public.agencies, public.agency_alerts, public.staff_members, public.chat_messages
   from anon, authenticated;
 
 -- ---------------------------------------------------------------------------

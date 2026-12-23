@@ -143,19 +143,16 @@ select ok((select used_at is not null and used_by = '00000000-0000-4000-8000-000
   from public.guardian_invites where token_hash = repeat('a', 64)),
   'invitation is atomically marked used by the applicant');
 
-select throws_ok(
-  $$select public.submit_guardian_application(
+select ok((
+  public.submit_guardian_application(
     '00000000-0000-4000-8000-000000000101',
     '00000000-0000-4000-8000-000000000111',
     repeat('a', 64),
-    'Approved Applicant',
-    '+2348000000201',
+    'Guardian Applicant One',
+    '+2348000000101',
     'first_aid', null, null, null, null, null, null, null
-  )$$,
-  '22023',
-  null,
-  'an invitation cannot be reused'
-);
+  )->>'already_submitted'
+)::boolean, 'same-account retries return the existing application without consuming the invitation twice');
 
 select throws_ok(
   $$select public.submit_guardian_application(

@@ -1,3 +1,5 @@
+import { createNotificationWorkerSignature } from './notificationWorkerAuth.ts';
+
 export type NotificationWorkerResult = {
   ok: boolean;
   status?: number;
@@ -5,17 +7,6 @@ export type NotificationWorkerResult = {
   error?: string;
 };
 
-async function hmacHex(secret: string, message: string): Promise<string> {
-  const key = await crypto.subtle.importKey(
-    'raw',
-    new TextEncoder().encode(secret),
-    { name: 'HMAC', hash: 'SHA-256' },
-    false,
-    ['sign'],
-  );
-  const signature = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(message));
-  return Array.from(new Uint8Array(signature), (byte) => byte.toString(16).padStart(2, '0')).join('');
-}
 
 export async function invokeNotificationWorker(
   supabaseUrl: string,
@@ -28,7 +19,7 @@ export async function invokeNotificationWorker(
   }
   const body = JSON.stringify({ limit });
   const timestamp = Math.floor(Date.now() / 1000).toString();
-  const signature = await hmacHex(secret, `${timestamp}.${body}`);
+  const signature = await createNotificationWorkerSignature(secret, timestamp, body);
 
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',

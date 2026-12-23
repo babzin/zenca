@@ -112,6 +112,19 @@ export default function GuardianApplication() {
     );
   }
 
+  if (!user.email_confirmed_at) {
+    return (
+      <div className="max-w-2xl mx-auto rounded-lg bg-white dark:bg-gray-800 p-6 shadow">
+        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Verify your email first</h1>
+        <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">
+          Guardian applications require a confirmed email address. Complete the verification link sent to your account, then return here.
+        </p>
+        <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">Account: {user.email || 'No email linked'}</p>
+        <Link to="/settings" className="mt-4 inline-flex rounded-md bg-primary px-4 py-2 text-white font-medium">Open account settings</Link>
+      </div>
+    );
+  }
+
   if (application?.status === 'approved') {
     return (
       <div className="max-w-2xl mx-auto rounded-lg bg-white dark:bg-gray-800 p-6 shadow">

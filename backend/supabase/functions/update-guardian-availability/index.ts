@@ -32,7 +32,9 @@ serve(async (req: Request) => {
   }
 
   try {
-    const body = await req.json();
+    const rawBody = await req.text();
+    if (rawBody.length > 2048) return json({ error: 'Request too large' }, 413);
+    const body = JSON.parse(rawBody);
     if (typeof body?.is_available !== 'boolean') {
       return json({ error: 'is_available must be a boolean' }, 400);
     }

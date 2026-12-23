@@ -56,15 +56,23 @@ export const isVerifiedGuardian = async () => {
 
 export const getMyGuardianApplication = async () => {
   const user = await getCurrentUser();
-  const { data, error } = await supabase
-    .from('guardian_applications')
-    .select('id, status, created_at, reviewed_at, review_notes')
-    .eq('user_id', user.id)
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (error) throw error;
-  return data || null;
+  const [{ data: application, error: applicationError }, { data: guardian, error: guardianError }] = await Promise.all([
+    supabase
+      .from('guardian_applications')
+      .select('id, status, created_at, reviewed_at, review_notes')
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    supabase
+      .from('guardians')
+      .select('is_verified, revoked_at, revocation_reason')
+      .eq('user_id', user.id)
+      .maybeSingle(),
+  ]);
+  if (applicationError) throw applicationError;
+  if (guardianError) throw guardianError;
+  return application ? { ...application, guardian_profile: guardian || null } : null;
 };
 
 /** Availability changes are server-authorized; clients cannot update guardian rows. */

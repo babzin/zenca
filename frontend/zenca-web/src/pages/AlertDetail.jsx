@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, useLocation } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { supabase } from '../services/supabase';
 import { parsePostgisPoint } from '../utils/geo';
 import ChatBubble from '../components/ChatBubble';
@@ -7,12 +7,11 @@ import ZencaLoader from '../components/ZencaLoader';
 
 export default function AlertDetail() {
   const { id } = useParams();
-  const location = useLocation();
+  const [isGuardian, setIsGuardian] = useState(false);
   const [alert, setAlert] = useState(null);
   const [responders, setResponders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
-  const isGuardian = location.state?.isGuardian || false;
 
   useEffect(() => {
     let active = true;
@@ -28,6 +27,7 @@ export default function AlertDetail() {
         if (active) {
           setAlert(data.alert);
           setResponders(Array.isArray(data.responders) ? data.responders : []);
+          setIsGuardian(data.viewer_role === 'guardian');
         }
       } catch (error) {
         console.error('Error fetching authorized alert details:', error);

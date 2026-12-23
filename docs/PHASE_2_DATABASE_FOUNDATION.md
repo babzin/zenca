@@ -57,7 +57,7 @@ supabase --workdir backend test db
 
 The migration assumes Supabase Auth is enabled and PostGIS is available (the migration enables it in the `extensions` schema). Review extension availability and run the test suite on a disposable project before applying to production.
 
-The pgTAP suite runs 45 checks covering all 14 tables, RLS enablement, grants, cross-user read isolation, device-ownership foreign keys, and the approximate-location behaviour of the nearby-alert RPC. It is a strong schema/security baseline, not a complete penetration test. Phase 3 and Phase 4 must extend it to cover authenticated device registration, staff escalation, guardian impersonation, invitation abuse and assignment lifecycle transitions.
+The pgTAP suite runs 45 checks covering all 15 application and operational tables, RLS enablement, grants, cross-user read isolation, device-ownership foreign keys, and the approximate-location behaviour of the nearby-alert RPC. It is a strong schema/security baseline, not a complete penetration test. Subsequent Phase 3 and Phase 4 work extended this baseline with anonymous-account ownership transfer, authenticated guardian workflows, staff authorization, invitation abuse controls and assignment lifecycle tests.
 
 ## Intentional integration boundary
 

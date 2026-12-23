@@ -1,5 +1,6 @@
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.112.2';
+import { invokeNotificationWorker } from '../_shared/notificationWorker.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': Deno.env.get('APP_ORIGIN') ?? '*',
@@ -34,6 +35,7 @@ function rpcError(error: { code?: string; details?: string }) {
 
 async function queueAndDispatchNotifications(
   admin: any,
+  supabaseUrl: string,
   alertId: string,
   eventType: string,
   actorUserId: string,
@@ -48,25 +50,23 @@ async function queueAndDispatchNotifications(
     return { status: 'enqueue_failed', queued: 0, dispatch: 'not_attempted' };
   }
 
-  const { data: workerData, error: workerError } = await admin.functions.invoke('process-notification-queue', {
-    body: { limit: 50 },
-  });
-  if (workerError) {
-    console.warn('Notification worker was not available; deliveries remain queued:', workerError.message);
+  const workerResult = await invokeNotificationWorker(supabaseUrl, 50);
+  if (!workerResult.ok) {
+    console.warn('Notification worker was not available; deliveries remain queued:', workerResult.error);
     return {
       status: 'queued',
       queued: Number(queued?.queued ?? 0),
       dispatch: 'pending_worker',
     };
   }
-
+  const workerData = workerResult.data ?? {};
   return {
     status: 'queued',
     queued: Number(queued?.queued ?? 0),
     dispatch: 'worker_invoked',
-    processed: Number(workerData?.claimed ?? 0),
-    accepted: Number(workerData?.accepted ?? 0),
-    retried: Number(workerData?.retried ?? 0),
+    processed: Number(workerData.claimed ?? 0),
+    accepted: Number(workerData.accepted ?? 0),
+    retried: Number(workerData.retried ?? 0),
   };
 }
 
@@ -171,7 +171,7 @@ serve(async (req: Request) => {
       }
 
       const notificationQueue = validUuid(alertId)
-        ? await queueAndDispatchNotifications(admin, alertId, 'alert_created', authData.user.id)
+        ? await queueAndDispatchNotifications(admin, supabaseUrl, alertId, 'alert_created', authData.user.id)
         : { status: 'not_attempted', queued: 0, dispatch: 'not_attempted' };
 
       return json({
@@ -205,6 +205,7 @@ serve(async (req: Request) => {
       const notificationEvent = body.action === 'cancel' ? 'alert_cancelled' : 'alert_resolved';
       const notificationQueue = await queueAndDispatchNotifications(
         admin,
+        supabaseUrl,
         body.alert_id,
         notificationEvent,
         authData.user.id,

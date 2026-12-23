@@ -58,7 +58,7 @@ serve(async (req: Request) => {
 
     const { data: alert, error: alertError } = await admin
       .from('alerts')
-      .select('id, user_id, text, category, location, photo_url, audio_url, alert_status, created_at, updated_at')
+      .select('id, user_id, text, category, severity, location, photo_url, audio_url, alert_status, created_at, updated_at')
       .eq('id', body.alert_id)
       .eq('deleted', false)
       .maybeSingle();
@@ -162,6 +162,7 @@ serve(async (req: Request) => {
         id: alert.id,
         text: alert.text,
         category: alert.category,
+        severity: alert.severity,
         status: alert.alert_status,
         location: alert.location,
         photo_url: alert.photo_url,

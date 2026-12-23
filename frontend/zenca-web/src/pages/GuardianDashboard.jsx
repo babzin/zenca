@@ -7,6 +7,7 @@ import {
   getGuardianAlerts,
   updateGuardianAvailability,
   acceptGuardianAlert,
+  declineGuardianAlert,
   updateGuardianStatus,
 } from '../services/guardians';
 import ZencaLoader from '../components/ZencaLoader';
@@ -19,6 +20,7 @@ export default function GuardianDashboard() {
   const [loading, setLoading] = useState(true);
   const [availability, setAvailability] = useState(false);
   const [availabilityLoading, setAvailabilityLoading] = useState(false);
+  const [processingAlertId, setProcessingAlertId] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -94,6 +96,7 @@ export default function GuardianDashboard() {
   };
 
   const acceptAlert = async (guardianAlertId) => {
+    setProcessingAlertId(guardianAlertId);
     try {
       const data = await acceptGuardianAlert(guardianAlertId);
       setAlerts((previous) => previous.map((alert) =>
@@ -103,10 +106,28 @@ export default function GuardianDashboard() {
       if (data.alert_id) navigate(`/alert/${data.alert_id}`);
     } catch (error) {
       showToast.error(error.message || 'Could not accept this alert.');
+    } finally {
+      setProcessingAlertId(null);
+    }
+  };
+
+  const declineAlert = async (guardianAlertId) => {
+    setProcessingAlertId(guardianAlertId);
+    try {
+      await declineGuardianAlert(guardianAlertId);
+      setAlerts((previous) => previous.map((alert) =>
+        alert.id === guardianAlertId ? { ...alert, status: 'declined' } : alert
+      ));
+      showToast.success('Alert declined.');
+    } catch (error) {
+      showToast.error(error.message || 'Could not decline this alert.');
+    } finally {
+      setProcessingAlertId(null);
     }
   };
 
   const updateStatus = async (guardianAlertId, status) => {
+    setProcessingAlertId(guardianAlertId);
     try {
       await updateGuardianStatus(guardianAlertId, status);
       setAlerts((previous) => previous.map((alert) =>
@@ -115,6 +136,8 @@ export default function GuardianDashboard() {
       showToast.success(`Status updated to ${status.replaceAll('_', ' ')}.`);
     } catch (error) {
       showToast.error(error.message || 'Could not update alert status.');
+    } finally {
+      setProcessingAlertId(null);
     }
   };
 
@@ -123,6 +146,7 @@ export default function GuardianDashboard() {
   const pendingAlerts = alerts.filter((alert) => alert.status === 'pending');
   const activeAlerts = alerts.filter((alert) => ['accepted', 'en_route', 'arrived'].includes(alert.status));
   const completedAlerts = alerts.filter((alert) => ['completed', 'expired'].includes(alert.status));
+  const declinedAlerts = alerts.filter((alert) => alert.status === 'declined');
 
   const getStatusColor = (status) => {
     const colors = {
@@ -132,6 +156,8 @@ export default function GuardianDashboard() {
       arrived: 'bg-green-100 text-green-800',
       completed: 'bg-gray-100 text-gray-800',
       expired: 'bg-red-100 text-red-800',
+      declined: 'bg-gray-100 text-gray-700',
+      cancelled: 'bg-red-100 text-red-800',
     };
     return colors[status] || 'bg-gray-100 text-gray-800';
   };
@@ -153,7 +179,7 @@ export default function GuardianDashboard() {
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-4 mb-6">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
         <div className="bg-white dark:bg-gray-800 p-3 rounded-lg shadow text-center">
           <p className="text-2xl font-bold text-gray-900 dark:text-white">{pendingAlerts.length}</p>
           <p className="text-sm text-gray-500 dark:text-gray-400">Pending</p>
@@ -166,6 +192,10 @@ export default function GuardianDashboard() {
           <p className="text-2xl font-bold text-gray-900 dark:text-white">{completedAlerts.length}</p>
           <p className="text-sm text-gray-500 dark:text-gray-400">Completed</p>
         </div>
+        <div className="bg-white dark:bg-gray-800 p-3 rounded-lg shadow text-center">
+          <p className="text-2xl font-bold text-gray-900 dark:text-white">{declinedAlerts.length}</p>
+          <p className="text-sm text-gray-500 dark:text-gray-400">Declined</p>
+        </div>
       </div>
 
       <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">Incoming Alerts</h2>
@@ -177,9 +207,12 @@ export default function GuardianDashboard() {
             <div key={alert.id} className="bg-white dark:bg-gray-800 p-4 rounded-lg shadow border-l-4 border-yellow-400">
               <p className="font-medium text-gray-900 dark:text-white">{alert.alerts?.text || 'Emergency alert'}</p>
               <p className="text-sm text-gray-500 dark:text-gray-400">{new Date(alert.created_at).toLocaleString()}</p>
-              <div className="mt-2 flex space-x-2">
-                <button type="button" onClick={() => acceptAlert(alert.id)} className="bg-green-600 hover:bg-green-700 text-white px-3 py-1 rounded-md text-sm">
+              <div className="mt-2 flex flex-wrap gap-2">
+                <button type="button" disabled={processingAlertId === alert.id} onClick={() => acceptAlert(alert.id)} className="bg-green-600 hover:bg-green-700 text-white px-3 py-1 rounded-md text-sm disabled:opacity-50">
                   Accept
+                </button>
+                <button type="button" disabled={processingAlertId === alert.id} onClick={() => declineAlert(alert.id)} className="border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 px-3 py-1 rounded-md text-sm disabled:opacity-50">
+                  Decline
                 </button>
               </div>
             </div>
@@ -200,13 +233,13 @@ export default function GuardianDashboard() {
               </p>
               <div className="mt-2 flex flex-wrap gap-2">
                 {alert.status === 'accepted' && (
-                  <button type="button" onClick={() => updateStatus(alert.id, 'en_route')} className="bg-purple-600 hover:bg-purple-700 text-white px-3 py-1 rounded-md text-sm">En Route</button>
+                  <button type="button" disabled={processingAlertId === alert.id} onClick={() => updateStatus(alert.id, 'en_route')} className="bg-purple-600 hover:bg-purple-700 text-white px-3 py-1 rounded-md text-sm disabled:opacity-50">En Route</button>
                 )}
-                {['accepted', 'en_route'].includes(alert.status) && (
-                  <button type="button" onClick={() => updateStatus(alert.id, 'arrived')} className="bg-green-600 hover:bg-green-700 text-white px-3 py-1 rounded-md text-sm">Arrived</button>
+                {alert.status === 'en_route' && (
+                  <button type="button" disabled={processingAlertId === alert.id} onClick={() => updateStatus(alert.id, 'arrived')} className="bg-green-600 hover:bg-green-700 text-white px-3 py-1 rounded-md text-sm disabled:opacity-50">Arrived</button>
                 )}
                 {alert.status === 'arrived' && (
-                  <button type="button" onClick={() => updateStatus(alert.id, 'completed')} className="bg-gray-600 hover:bg-gray-700 text-white px-3 py-1 rounded-md text-sm">Resolve</button>
+                  <button type="button" disabled={processingAlertId === alert.id} onClick={() => updateStatus(alert.id, 'completed')} className="bg-gray-600 hover:bg-gray-700 text-white px-3 py-1 rounded-md text-sm disabled:opacity-50">Resolve</button>
                 )}
               </div>
             </div>

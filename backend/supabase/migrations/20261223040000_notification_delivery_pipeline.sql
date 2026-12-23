@@ -19,6 +19,10 @@ update public.notification_deliveries
 set idempotency_key = 'legacy:' || id::text
 where idempotency_key is null;
 
+update public.notification_deliveries
+set last_error = left(last_error, 500)
+where last_error is not null and char_length(last_error) > 500;
+
 alter table public.notification_deliveries
   alter column idempotency_key set not null;
 

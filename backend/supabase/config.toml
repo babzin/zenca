@@ -45,6 +45,15 @@ enabled = true
 double_confirm_changes = true
 enable_confirmations = false
 
+[functions.register-device]
+verify_jwt = true
+
+[functions.merge-anonymous-account]
+verify_jwt = true
+
+[functions.send-private]
+verify_jwt = true
+
 [functions.guardian-workflow]
 verify_jwt = true
 

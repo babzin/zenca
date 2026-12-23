@@ -16,12 +16,55 @@ import Settings from './pages/Settings';
 import AgencySubscriptionScreen from './pages/AgencySubscriptionScreen';
 import ProtectedRoute from './components/ProtectedRoute';
 import { Toaster } from 'react-hot-toast';
+import { useEffect } from 'react';
+import { useAuth } from './hooks/useAuth';
+import { isPushEnabledOnThisDevice, subscribeToForegroundNotifications, syncDeviceLocationIfGranted } from './services/notifications';
+import { showToast } from './utils/toast';
+
+function NotificationListener() {
+  const { user } = useAuth();
+
+  useEffect(() => {
+    let active = true;
+    let unsubscribe = () => {};
+    if (!user?.id || !isPushEnabledOnThisDevice()) return undefined;
+
+    subscribeToForegroundNotifications((notification) => {
+      showToast.info(notification.body || notification.title || 'You have a new Zenca update.');
+    }).then((stop) => {
+      if (active) unsubscribe = stop;
+      else stop();
+    }).catch((error) => {
+      console.warn('Foreground notification listener is unavailable:', error.message);
+    });
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (!user?.id || !isPushEnabledOnThisDevice()
+      || typeof Notification === 'undefined'
+      || Notification.permission !== 'granted') return undefined;
+
+    syncDeviceLocationIfGranted();
+    const intervalId = window.setInterval(() => {
+      syncDeviceLocationIfGranted();
+    }, 5 * 60 * 1000);
+    return () => window.clearInterval(intervalId);
+  }, [user?.id]);
+
+  return null;
+}
 
 export default function App() {
   return (
     <AuthProvider>
       <RoleProvider>
         <BrowserRouter>
+          <NotificationListener />
           <Routes>
             <Route path="/login" element={<Login />} />
             <Route path="/signup" element={<Signup />} />

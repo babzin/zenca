@@ -62,3 +62,20 @@ jobs:
       - name: Stop disposable local Supabase stack
         if: always() && steps.setup-supabase-cli.outcome == 'success'
         run: supabase --workdir backend stop --no-backup
+
+  edge-function-typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Type-check identity and device Edge Functions
+        run: |
+          deno check backend/supabase/functions/register-device/index.ts
+          deno check backend/supabase/functions/merge-anonymous-account/index.ts
+          deno check backend/supabase/functions/update-guardian-availability/index.ts

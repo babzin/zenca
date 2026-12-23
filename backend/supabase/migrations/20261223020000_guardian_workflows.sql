@@ -26,7 +26,7 @@ create table if not exists public.guardian_invites (
     check (char_length(eligibility_verification_reference) between 6 and 128),
   used_by uuid references auth.users(id) on delete restrict,
   application_id uuid references public.guardian_applications(id) on delete restrict,
-  expires_at timestamptz not null,
+  expires_at timestamptz not null check (expires_at > created_at),
   used_at timestamptz,
   revoked_at timestamptz,
   created_at timestamptz not null default now(),
@@ -70,12 +70,14 @@ create policy alerts_select_assigned_guardian
 
 -- Guardian applications can only be created through the atomic invite workflow.
 drop policy if exists guardian_applications_insert_own on public.guardian_applications;
-revoke insert on public.guardian_applications from authenticated;
+revoke insert on public.guardian_applications from anon, authenticated;
 revoke insert (
   device_uuid, full_name, phone, email, certification, certification_id,
   insurance_provider, insurance_policy, ref1_name, ref1_phone, ref2_name, ref2_phone
 ) on public.guardian_applications from authenticated;
 revoke update on public.guardian_applications from anon, authenticated;
+revoke insert, update, delete on public.guardians from anon, authenticated;
+revoke insert, update, delete on public.guardian_alerts from anon, authenticated;
 
 -- Trusted-contact mutations go through a narrowly scoped auth.uid()-bound RPC.
 with ranked_primary as (
@@ -397,7 +399,7 @@ begin
     case when p_decision = 'approved' then 'guardian_application_approved' else 'guardian_application_rejected' end,
     'guardian_application',
     p_application_id,
-    jsonb_build_object('guardian_id', v_guardian_id, 'review_notes', p_review_notes)
+    jsonb_build_object('guardian_id', v_guardian_id, 'decision', p_decision)
   );
 
   return jsonb_build_object(

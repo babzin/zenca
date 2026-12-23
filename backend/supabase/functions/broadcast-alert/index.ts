@@ -31,6 +31,20 @@ function validUuid(value: unknown): value is string {
     && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
 
+function tokenRole(authorization: string): string | null {
+  try {
+    const token = authorization.slice('Bearer '.length);
+    const payloadPart = token.split('.')[1];
+    if (!payloadPart) return null;
+    const base64 = payloadPart.replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=');
+    const payload = JSON.parse(atob(padded));
+    return typeof payload.role === 'string' ? payload.role : null;
+  } catch {
+    return null;
+  }
+}
+
 function parsePoint(value: unknown): { latitude: number; longitude: number } | null {
   if (typeof value !== 'string') return null;
   const match = value.match(/^POINT\s*\(\s*(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s*\)$/i);
@@ -188,12 +202,17 @@ serve(async (req: Request) => {
       return json({ error: 'Unsupported alert event' }, 400);
     }
 
+    // The Supabase gateway verifies the JWT signature before this function runs.
+    // Broadcast dispatch is restricted to trusted service-role workflows and platform admins.
+    const isServiceRole = tokenRole(authorization) === 'service_role';
     const authClient = createClient(supabaseUrl, anonKey, {
       auth: { persistSession: false, autoRefreshToken: false },
       global: { headers: { Authorization: authorization } },
     });
     const { data: authData, error: authError } = await authClient.auth.getUser();
-    if (authError || !authData.user) return json({ error: 'Invalid or expired session' }, 401);
+    if (!isServiceRole && (authError || !authData.user)) {
+      return json({ error: 'Invalid or expired session' }, 401);
+    }
 
     const admin = createClient(supabaseUrl, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
@@ -210,19 +229,22 @@ serve(async (req: Request) => {
     }
     if (!alert || alert.deleted) return json({ error: 'Alert not found' }, 404);
 
-    const { data: staff, error: staffError } = await admin
-      .from('staff_members')
-      .select('role, is_active')
-      .eq('user_id', authData.user.id)
-      .maybeSingle();
-    if (staffError) {
-      console.error('Broadcast alert role lookup failed:', staffError.code);
-      return json({ error: 'Could not verify alert permissions' }, 500);
+    let isPlatformAdmin = false;
+    if (!isServiceRole) {
+      const { data: staff, error: staffError } = await admin
+        .from('staff_members')
+        .select('role, is_active')
+        .eq('user_id', authData.user.id)
+        .maybeSingle();
+      if (staffError) {
+        console.error('Broadcast alert role lookup failed:', staffError.code);
+        return json({ error: 'Could not verify alert permissions' }, 500);
+      }
+      isPlatformAdmin = staff?.is_active === true && staff.role === 'platform_admin';
     }
-
-    const isOwner = alert.user_id === authData.user.id;
-    const isPlatformAdmin = staff?.is_active === true && staff.role === 'platform_admin';
-    if (!isOwner && !isPlatformAdmin) return json({ error: 'You are not authorized to broadcast this alert' }, 403);
+    if (!isServiceRole && !isPlatformAdmin) {
+      return json({ error: 'Broadcast dispatch is restricted to trusted backend workflows' }, 403);
+    }
 
     if (eventType === 'create' && alert.alert_status !== 'pending' && alert.alert_status !== 'active') {
       return json({ error: 'Only an open alert can be broadcast' }, 409);

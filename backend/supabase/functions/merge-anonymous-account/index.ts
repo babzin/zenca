@@ -38,7 +38,9 @@ serve(async (req: Request) => {
   }
 
   try {
-    const body = await req.json();
+    const rawBody = await req.text();
+    if (rawBody.length > 8192) return json({ error: 'Request too large' }, 413);
+    const body = JSON.parse(rawBody);
     const guestAccessToken = body?.guest_access_token;
     if (typeof guestAccessToken !== 'string' || guestAccessToken.length < 100 || guestAccessToken.length > 8192) {
       return json({ error: 'A valid guest session is required' }, 400);

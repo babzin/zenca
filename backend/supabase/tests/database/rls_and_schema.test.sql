@@ -3,13 +3,14 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(41);
+select plan(43);
 
 select has_table('public', 'citizen_devices', 'citizen device ownership table exists');
 select has_table('public', 'device_tokens', 'private push token table exists');
 select has_table('public', 'alerts', 'alerts table exists');
 select has_table('public', 'trusted_contacts', 'trusted contacts table exists');
 select has_table('public', 'guardian_applications', 'guardian applications table exists');
+select has_table('public', 'guardian_invites', 'guardian invitation table exists');
 select has_table('public', 'guardians', 'verified guardian table exists');
 select has_table('public', 'guardian_alerts', 'guardian assignments table exists');
 select has_table('public', 'agencies', 'agency directory table exists');
@@ -31,6 +32,8 @@ select ok((select relrowsecurity from pg_class where oid = 'public.alerts'::regc
   'alerts has row-level security enabled');
 select ok((select relrowsecurity from pg_class where oid = 'public.guardian_applications'::regclass),
   'guardian applications have row-level security enabled');
+select ok((select relrowsecurity from pg_class where oid = 'public.guardian_invites'::regclass),
+  'guardian invitations have row-level security enabled');
 select ok((select relrowsecurity from pg_class where oid = 'public.guardians'::regclass),
   'guardian profiles have row-level security enabled');
 select ok((select relrowsecurity from pg_class where oid = 'public.device_tokens'::regclass),
@@ -39,7 +42,7 @@ select ok((select relrowsecurity from pg_class where oid = 'public.staff_members
   'staff roles have row-level security enabled');
 
 select ok((
-  select count(*) = 14
+  select count(*) = 15
   from pg_class c
   where c.relnamespace = 'public'::regnamespace
     and c.relkind = 'r'
@@ -48,9 +51,9 @@ select ok((
       'citizen_devices', 'device_tokens', 'alerts', 'trusted_contacts',
       'guardian_applications', 'guardians', 'guardian_alerts', 'agencies', 'agency_alerts',
       'staff_members', 'chat_messages', 'notification_deliveries',
-      'audit_logs', 'error_logs'
+      'audit_logs', 'error_logs', 'guardian_invites'
     ])
-), 'RLS is enabled on all 14 application and operational tables');
+), 'RLS is enabled on all 15 application and operational tables');
 
 select ok(has_function_privilege('authenticated',
   'public.nearby_alerts(double precision,double precision,double precision,integer,integer)', 'EXECUTE'),

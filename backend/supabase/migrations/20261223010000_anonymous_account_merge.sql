@@ -153,7 +153,22 @@ begin
   where recipient_user_id = source_user_id;
   get diagnostics moved_deliveries = row_count;
 
-  -- Audit actors deliberately remain attributed to the original anonymous ID.
+  -- Preserve original audit actors and record the verified account transfer.
+  insert into public.audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
+  values (
+    target_user_id,
+    'anonymous_account_merged',
+    'auth_user',
+    source_user_id,
+    jsonb_build_object(
+      'devices', moved_devices,
+      'alerts', moved_alerts,
+      'trusted_contacts', moved_contacts,
+      'guardian_applications', moved_applications,
+      'guardians', moved_guardians
+    )
+  );
+
   return jsonb_build_object(
     'devices', moved_devices,
     'device_tokens', moved_tokens,

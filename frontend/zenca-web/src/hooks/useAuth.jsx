@@ -122,9 +122,11 @@ export const AuthProvider = ({ children }) => {
     }
 
     if (guestUser && guestSession?.access_token && guestDeviceUuid) {
+      let previousTargetDeviceUuid = null;
       try {
-        // Prepare the destination account's local device key before the
-        // server-side transfer. If anything fails, the guest session is restored.
+        // Preserve the destination account's existing installation key so a
+        // rejected transfer can restore both sessions and local identity state.
+        previousTargetDeviceUuid = await getDeviceUUID(data.user.id);
         setDeviceUUIDForUser(data.user.id, guestDeviceUuid);
         const { data: mergeData, error: mergeError } = await supabase.functions.invoke(
           'merge-anonymous-account',
@@ -134,7 +136,11 @@ export const AuthProvider = ({ children }) => {
           throw mergeError || new Error(mergeData?.error || 'Guest data transfer was not confirmed.');
         }
       } catch (error) {
-        removeDeviceUUIDForUser(data.user.id);
+        if (previousTargetDeviceUuid) {
+          setDeviceUUIDForUser(data.user.id, previousTargetDeviceUuid);
+        } else {
+          removeDeviceUUIDForUser(data.user.id);
+        }
         const { error: restoreError } = await supabase.auth.setSession({
           access_token: guestSession.access_token,
           refresh_token: guestSession.refresh_token,

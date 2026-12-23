@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(37);
+select plan(38);
 
 select has_table('public', 'citizen_devices', 'citizen device ownership table exists');
 select has_table('public', 'device_tokens', 'private push token table exists');
@@ -12,6 +12,7 @@ select has_table('public', 'trusted_contacts', 'trusted contacts table exists');
 select has_table('public', 'guardian_applications', 'guardian applications table exists');
 select has_table('public', 'guardians', 'verified guardian table exists');
 select has_table('public', 'guardian_alerts', 'guardian assignments table exists');
+select has_table('public', 'agencies', 'agency directory table exists');
 select has_table('public', 'agency_alerts', 'agency alert assignments table exists');
 select has_table('public', 'staff_members', 'staff role table exists');
 select has_table('public', 'chat_messages', 'chat table exists');
@@ -41,7 +42,7 @@ select ok((
       'staff_members', 'chat_messages', 'notification_deliveries',
       'audit_logs', 'error_logs'
     ])
-), 'RLS is enabled on all 13 application and operational tables');
+), 'RLS is enabled on all 14 application and operational tables');
 
 select ok(has_function_privilege('authenticated',
   'public.nearby_alerts(double precision,double precision,double precision,integer,integer)', 'EXECUTE'),

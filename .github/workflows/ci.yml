@@ -12,6 +12,10 @@ on:
       - main
 
 # CI only validates code. It must never need repository write access.
+concurrency:
+  group: zenca-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 

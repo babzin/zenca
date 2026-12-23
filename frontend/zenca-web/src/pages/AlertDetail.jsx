@@ -104,9 +104,16 @@ export default function AlertDetail() {
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-6">
         <div className="flex justify-between items-start gap-3">
           <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Alert Details</h1>
-          <span className="px-3 py-1 text-sm font-semibold rounded-full bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200">
-            {getCategoryName(alert.category)}
-          </span>
+          <div className="flex flex-wrap justify-end gap-2">
+            <span className="px-3 py-1 text-sm font-semibold rounded-full bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200">
+              {getCategoryName(alert.category)}
+            </span>
+            {alert.severity && (
+              <span className="px-3 py-1 text-sm font-semibold rounded-full bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-200">
+                {String(alert.severity).toUpperCase()} SEVERITY
+              </span>
+            )}
+          </div>
         </div>
 
         <div className="mt-4 space-y-4">

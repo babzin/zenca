@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(23);
+select plan(24);
 
 insert into auth.users (id, aud, role, email, encrypted_password, is_anonymous)
 values
@@ -84,6 +84,20 @@ select id, '00000000-0000-4000-8000-000000000902', 'alert_created',
   'Test alert', 'Test notification', '{}'::jsonb, 'phase10-test-notification-922', 'accepted'
 from public.alerts where client_request_id = '00000000-0000-4000-8000-000000000922';
 
+insert into public.guardian_invites (
+  token_hash, token_prefix, email, created_by, eligibility_verified_by,
+  eligibility_verification_method, eligibility_verification_reference, expires_at
+) values (
+  repeat('a', 64),
+  'aaaaaaaa',
+  'phase10-active@example.invalid',
+  '00000000-0000-4000-8000-000000000902',
+  '00000000-0000-4000-8000-000000000902',
+  'approved_provider',
+  'PHASE10-REF-902',
+  now() + interval '7 days'
+);
+
 select ok((select relrowsecurity from pg_class where oid = 'public.api_rate_limit_buckets'::regclass),
   'rate-limit counters have row-level security enabled');
 select ok(not has_table_privilege('anon', 'public.api_rate_limit_buckets', 'SELECT'),
@@ -162,6 +176,8 @@ select is((select count(*)::integer from public.trusted_contacts where user_id =
   0, 'account erasure removes trusted contacts');
 select is((select count(*)::integer from public.notification_deliveries where recipient_user_id = '00000000-0000-4000-8000-000000000902'),
   0, 'account erasure removes notification records');
+select is((select count(*)::integer from public.guardian_invites where email = 'phase10-active@example.invalid'),
+  0, 'account erasure removes invitations tied to the account');
 select is((select count(*)::integer from public.audit_logs where action = 'account_personal_data_erased'),
   1, 'account erasure leaves a minimal non-identifying audit event');
 select is((select count(*)::integer from public.audit_logs

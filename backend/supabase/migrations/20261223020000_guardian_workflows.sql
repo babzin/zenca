@@ -48,6 +48,22 @@ alter table public.guardian_invites enable row level security;
 revoke all on public.guardian_invites from anon, authenticated;
 grant all on public.guardian_invites to service_role;
 
+-- Assigned, active guardians may read the alert they are responsible for.
+-- Unassigned guardians and revoked/cancelled assignments do not gain access.
+drop policy if exists alerts_select_assigned_guardian on public.alerts;
+create policy alerts_select_assigned_guardian
+  on public.alerts for select to authenticated
+  using (
+    deleted = false
+    and exists (
+      select 1
+      from public.guardian_alerts ga
+      where ga.alert_id = alerts.id
+        and ga.guardian_user_id = auth.uid()
+        and ga.status not in ('cancelled', 'expired', 'declined')
+    )
+  );
+
 -- Guardian applications can only be created through the atomic invite workflow.
 drop policy if exists guardian_applications_insert_own on public.guardian_applications;
 revoke insert on public.guardian_applications from authenticated;

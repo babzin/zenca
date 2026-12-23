@@ -6,6 +6,7 @@ import {
   getGuardianProfile,
   getGuardianAlerts,
   updateGuardianAvailability,
+  updateGuardianLocation,
   acceptGuardianAlert,
   declineGuardianAlert,
   updateGuardianStatus,
@@ -96,13 +97,69 @@ export default function GuardianDashboard() {
     };
   }, [user?.id, user?.is_anonymous, navigate]);
 
+  // Share a fresh GPS point only while the guardian has explicitly opted in.
+  // The server clears the last-known point when availability is switched off.
+  useEffect(() => {
+    if (!availability || !user?.id || !navigator.geolocation) return undefined;
+
+    let lastSentAt = 0;
+    let permissionFailureShown = false;
+    const watchId = navigator.geolocation.watchPosition(
+      (position) => {
+        const now = Date.now();
+        if (now - lastSentAt < 30000) return;
+        lastSentAt = now;
+        updateGuardianLocation(position.coords.latitude, position.coords.longitude)
+          .catch((error) => console.warn('Guardian location refresh failed:', error.message));
+      },
+      async (error) => {
+        console.warn('Guardian GPS update failed:', error.message);
+        if (error.code === error.PERMISSION_DENIED && !permissionFailureShown) {
+          permissionFailureShown = true;
+          try {
+            await updateGuardianAvailability(false);
+            setAvailability(false);
+            showToast.error('Location permission was removed. You have been set offline.');
+          } catch (updateError) {
+            showToast.error(updateError.message || 'Could not disable guardian availability.');
+          }
+        }
+      },
+      { enableHighAccuracy: false, maximumAge: 15000, timeout: 15000 },
+    );
+
+    return () => navigator.geolocation.clearWatch(watchId);
+  }, [availability, user?.id]);
+
+  const getCurrentGpsPosition = () => new Promise((resolve, reject) => {
+    if (!navigator.geolocation) {
+      reject(new Error('This browser does not support GPS location.'));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (position) => resolve({
+        latitude: position.coords.latitude,
+        longitude: position.coords.longitude,
+      }),
+      () => reject(new Error('Allow location access to become available for nearby alerts.')),
+      { enableHighAccuracy: false, maximumAge: 15000, timeout: 15000 },
+    );
+  });
+
   const handleAvailabilityToggle = async () => {
     const newStatus = !availability;
     setAvailabilityLoading(true);
     try {
-      await updateGuardianAvailability(newStatus);
+      if (newStatus) {
+        const location = await getCurrentGpsPosition();
+        await updateGuardianAvailability(true, location);
+      } else {
+        await updateGuardianAvailability(false);
+      }
       setAvailability(newStatus);
-      showToast.success(newStatus ? 'You are now available.' : 'You are now offline.');
+      showToast.success(newStatus
+        ? 'You are available. Your location will be refreshed while you remain online.'
+        : 'You are offline. Your last-known location has been cleared.');
     } catch (error) {
       showToast.error(error.message || 'Could not update availability.');
     } finally {
@@ -193,6 +250,10 @@ export default function GuardianDashboard() {
           </button>
         </div>
       </div>
+
+      <p className="text-xs text-gray-500 dark:text-gray-400 mb-4">
+        When you are available, Zenca uses your current location to match nearby alerts. Your location is shared with authorized participants only while you are assigned to an active alert, and is cleared when you go offline.
+      </p>
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
         <div className="bg-white dark:bg-gray-800 p-3 rounded-lg shadow text-center">

@@ -1,6 +1,6 @@
 # Zenca Phase 6 — Push and Private Notification Delivery
 
-**Status:** Implementation prepared on `feat/phase-6-notification-delivery`; CI and merge validation pending.  
+**Status:** CI-verified on `feat/phase-6-notification-delivery`; [all GitHub Actions jobs passed](https://github.com/babzin/zenca/actions/runs/51395339281). [PR #13](https://github.com/babzin/zenca/pull/13) is ready for merge.  
 **Scope:** FCM web token registration, secure token lifecycle, nearby/guardian/private notification enqueueing, durable delivery attempts, retry handling, background/foreground web push and chat notifications.
 
 ## 1. Durable outbox
@@ -78,7 +78,7 @@ The branch adds `notification_pipeline.test.sql` with 42 pgTAP assertions coveri
 - Server-derived chat sender types, participant checks and private notification payload minimization.
 - Push disable/re-enable behaviour.
 
-CI also type-checks the new worker, FCM helper, device token endpoints, chat endpoint and updated alert/guardian workflows, and builds the frontend. No live FCM service account, Firebase web app configuration, production Supabase project or production secrets were available for a live delivery test.
+CI also type-checks the new worker, FCM helper, device token endpoints, chat endpoint and updated alert/guardian workflows, runs five HMAC authentication unit tests, and builds the frontend. The full database suite passed all 191 assertions across five pgTAP files, including the 42 new notification assertions. No live FCM service account, Firebase web app configuration, production Supabase project or production secrets were available for a live delivery test.
 
 ## 8. Required deployment configuration
 

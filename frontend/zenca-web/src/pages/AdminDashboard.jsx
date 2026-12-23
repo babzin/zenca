@@ -29,7 +29,6 @@ export default function AdminDashboard() {
   const [loading, setLoading] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
   const [emailInput, setEmailInput] = useState('');
-  const [countInput, setCountInput] = useState(1);
   const [eligibilityConfirmed, setEligibilityConfirmed] = useState(false);
   const [verificationMethod, setVerificationMethod] = useState('approved_provider');
   const [verificationReference, setVerificationReference] = useState('');
@@ -81,8 +80,8 @@ export default function AdminDashboard() {
       showToast.error('Confirm that the intended applicant meets the required adult and guardian eligibility criteria before issuing an invitation.');
       return;
     }
-    if (emailInput.trim() && countInput !== 1) {
-      showToast.error('An email-bound invitation must be generated one at a time.');
+    if (!emailInput.trim()) {
+      showToast.error('Enter the verified email address for the intended applicant.');
       return;
     }
 
@@ -90,14 +89,13 @@ export default function AdminDashboard() {
     try {
       const data = await runAdminAction('create_invites', {
         email: emailInput.trim() || null,
-        count: countInput,
+        count: 1,
         eligibility_confirmed: true,
         eligibility_verification_method: verificationMethod,
         eligibility_verification_reference: verificationReference.trim(),
       });
       setIssuedTokens(data.invites || []);
       setEmailInput('');
-      setCountInput(1);
       setEligibilityConfirmed(false);
       setVerificationReference('');
       setVerificationMethod('approved_provider');
@@ -314,16 +312,12 @@ export default function AdminDashboard() {
               <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Guardian invitations</h2>
               <div className="mt-4 bg-white dark:bg-gray-800 p-4 rounded-lg shadow">
                 <p className="text-sm text-gray-600 dark:text-gray-300 mb-3">
-                  Only issue an invitation after completing the approved adult-age and guardian-eligibility checks. Tokens are stored as hashes and displayed only once.
+                  Only issue one invitation per verified applicant email after completing the approved adult-age and guardian-eligibility checks. Tokens are stored as hashes and displayed only once.
                 </p>
                 <form onSubmit={generateInvites} className="space-y-3">
                   <div>
-                    <label htmlFor="inviteEmail" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Applicant email (optional, for a single invitation)</label>
-                    <input id="inviteEmail" type="email" maxLength={254} value={emailInput} onChange={(event) => setEmailInput(event.target.value)} placeholder="applicant@example.com" className="mt-1 block w-full border border-gray-300 dark:border-gray-600 rounded-md p-2 dark:bg-gray-700 dark:text-white" />
-                  </div>
-                  <div>
-                    <label htmlFor="inviteCount" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Number of invitations</label>
-                    <input id="inviteCount" type="number" min="1" max="20" value={countInput} onChange={(event) => setCountInput(Math.min(20, Math.max(1, Number.parseInt(event.target.value, 10) || 1)))} className="mt-1 block w-full border border-gray-300 dark:border-gray-600 rounded-md p-2 dark:bg-gray-700 dark:text-white" />
+                    <label htmlFor="inviteEmail" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Verified applicant email *</label>
+                    <input id="inviteEmail" type="email" required maxLength={254} value={emailInput} onChange={(event) => setEmailInput(event.target.value)} placeholder="applicant@example.com" className="mt-1 block w-full border border-gray-300 dark:border-gray-600 rounded-md p-2 dark:bg-gray-700 dark:text-white" />
                   </div>
                   <div>
                     <label htmlFor="verificationMethod" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Verification method</label>
@@ -378,7 +372,7 @@ export default function AdminDashboard() {
                       return (
                         <tr key={invite.id}>
                           <td className="px-4 py-2 text-sm font-mono text-gray-900 dark:text-white">{invite.token_prefix}…</td>
-                          <td className="px-4 py-2 text-sm text-gray-600 dark:text-gray-400">{invite.email || 'Any verified account'}</td>
+                          <td className="px-4 py-2 text-sm text-gray-600 dark:text-gray-400">{invite.email}</td>
                           <td className="px-4 py-2 text-sm text-gray-600 dark:text-gray-400">{invite.eligibility_verification_method === 'approved_provider' ? 'Approved provider' : 'In-person review'}<br /><span className="text-xs">{invite.eligibility_verification_reference}</span><br /><span className="text-xs">{new Date(invite.eligibility_verified_at).toLocaleDateString()}</span></td>
                           <td className="px-4 py-2 text-sm">{status}</td>
                           <td className="px-4 py-2 text-sm text-gray-600 dark:text-gray-400">{new Date(invite.expires_at).toLocaleDateString()}</td>

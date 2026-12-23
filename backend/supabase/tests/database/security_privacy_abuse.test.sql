@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(21);
+select plan(23);
 
 insert into auth.users (id, aud, role, email, encrypted_password, is_anonymous)
 values
@@ -63,6 +63,26 @@ select
   jsonb_build_object('private_detail', 'remove on erasure')
 from public.alerts
 where client_request_id = '00000000-0000-4000-8000-000000000922';
+
+insert into public.chat_messages (alert_id, sender_user_id, sender_type, message)
+select id, '00000000-0000-4000-8000-000000000902', 'citizen', 'private erasure test message'
+from public.alerts where client_request_id = '00000000-0000-4000-8000-000000000922';
+
+insert into public.trusted_contacts (user_id, device_uuid, name, phone, relationship)
+values (
+  '00000000-0000-4000-8000-000000000902',
+  '00000000-0000-4000-8000-000000000912',
+  'Test Contact',
+  '+2348000000992',
+  'family'
+);
+
+insert into public.notification_deliveries (
+  alert_id, recipient_user_id, event_type, title, body, data, idempotency_key, status
+)
+select id, '00000000-0000-4000-8000-000000000902', 'alert_created',
+  'Test alert', 'Test notification', '{}'::jsonb, 'phase10-test-notification-922', 'accepted'
+from public.alerts where client_request_id = '00000000-0000-4000-8000-000000000922';
 
 select ok((select relrowsecurity from pg_class where oid = 'public.api_rate_limit_buckets'::regclass),
   'rate-limit counters have row-level security enabled');
@@ -138,6 +158,10 @@ select is((select count(*)::integer from public.citizen_devices where user_id = 
   0, 'account erasure removes registered devices');
 select is((select count(*)::integer from public.chat_messages where sender_user_id = '00000000-0000-4000-8000-000000000902'),
   0, 'account erasure removes the account chat messages');
+select is((select count(*)::integer from public.trusted_contacts where user_id = '00000000-0000-4000-8000-000000000902'),
+  0, 'account erasure removes trusted contacts');
+select is((select count(*)::integer from public.notification_deliveries where recipient_user_id = '00000000-0000-4000-8000-000000000902'),
+  0, 'account erasure removes notification records');
 select is((select count(*)::integer from public.audit_logs where action = 'account_personal_data_erased'),
   1, 'account erasure leaves a minimal non-identifying audit event');
 select is((select count(*)::integer from public.audit_logs

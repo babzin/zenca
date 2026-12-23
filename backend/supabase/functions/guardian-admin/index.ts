@@ -245,6 +245,124 @@ serve(async (req: Request) => {
       return json(data);
     }
 
+    if (action === 'dashboard_summary') {
+      const checks = await Promise.all([
+        admin.from('guardian_applications').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
+        admin.from('guardians').select('id', { count: 'exact', head: true }).eq('is_verified', true),
+        admin.from('guardians').select('id', { count: 'exact', head: true }).eq('is_verified', true).eq('is_available', true),
+        admin.from('alerts').select('id', { count: 'exact', head: true }).in('alert_status', ['pending', 'active', 'en_route']).eq('deleted', false),
+        admin.from('citizen_devices').select('device_uuid', { count: 'exact', head: true }).is('revoked_at', null),
+        admin.from('notification_deliveries').select('id', { count: 'exact', head: true }).in('status', ['queued', 'failed']),
+        admin.from('error_logs').select('id', { count: 'exact', head: true }),
+      ]);
+      if (checks.some((result) => result.error)) {
+        console.error('Admin summary query failed:', checks.find((result) => result.error)?.error?.code);
+        return json({ error: 'Could not load dashboard summary' }, 500);
+      }
+      return json({
+        success: true,
+        summary: {
+          pending_applications: checks[0].count ?? 0,
+          verified_guardians: checks[1].count ?? 0,
+          available_guardians: checks[2].count ?? 0,
+          open_alerts: checks[3].count ?? 0,
+          active_devices: checks[4].count ?? 0,
+          queued_or_failed_notifications: checks[5].count ?? 0,
+          error_logs: checks[6].count ?? 0,
+        },
+      });
+    }
+
+    if (action === 'list_alerts') {
+      const { data, error } = await admin
+        .from('alerts')
+        .select('id, user_id, text, category, severity, alert_status, is_guardian_alert, created_at, updated_at')
+        .eq('deleted', false)
+        .order('created_at', { ascending: false })
+        .limit(200);
+      if (error) return json({ error: 'Could not load alert records' }, 500);
+      return json({ success: true, alerts: data ?? [] });
+    }
+
+    if (action === 'list_devices') {
+      const { data, error } = await admin
+        .from('citizen_devices')
+        .select('device_uuid, user_id, label, platform, created_at, last_seen_at, revoked_at')
+        .order('last_seen_at', { ascending: false })
+        .limit(200);
+      if (error) return json({ error: 'Could not load device records' }, 500);
+      return json({ success: true, devices: data ?? [] });
+    }
+
+    if (action === 'list_notification_deliveries') {
+      const { data, error } = await admin
+        .from('notification_deliveries')
+        .select('id, alert_id, recipient_user_id, event_type, status, attempt_count, last_error_code, created_at, updated_at, sent_at, next_attempt_at')
+        .order('created_at', { ascending: false })
+        .limit(200);
+      if (error) return json({ error: 'Could not load notification delivery records' }, 500);
+      return json({ success: true, deliveries: data ?? [] });
+    }
+
+    if (action === 'list_audit_logs') {
+      const { data, error } = await admin
+        .from('audit_logs')
+        .select('id, actor_user_id, action, entity_type, entity_id, created_at')
+        .order('created_at', { ascending: false })
+        .limit(200);
+      if (error) return json({ error: 'Could not load audit records' }, 500);
+      return json({ success: true, audit_logs: data ?? [] });
+    }
+
+    if (action === 'list_error_logs') {
+      const { data, error } = await admin
+        .from('error_logs')
+        .select('id, service, error_message, alert_id, device_uuid, created_at')
+        .order('created_at', { ascending: false })
+        .limit(200);
+      if (error) return json({ error: 'Could not load error records' }, 500);
+      return json({ success: true, error_logs: data ?? [] });
+    }
+
+    if (action === 'analytics') {
+      const [alertResult, assignmentResult] = await Promise.all([
+        admin.from('alerts').select('category, alert_status, created_at').eq('deleted', false).order('created_at', { ascending: false }).limit(1000),
+        admin.from('guardian_alerts').select('status, created_at, accepted_at, completed_at').order('created_at', { ascending: false }).limit(1000),
+      ]);
+      if (alertResult.error || assignmentResult.error) {
+        console.error('Admin analytics query failed:', alertResult.error?.code ?? assignmentResult.error?.code);
+        return json({ error: 'Could not load analytics' }, 500);
+      }
+      const categoryCounts: Record<string, number> = {};
+      const alertStatusCounts: Record<string, number> = {};
+      for (const row of alertResult.data ?? []) {
+        categoryCounts[row.category] = (categoryCounts[row.category] ?? 0) + 1;
+        alertStatusCounts[row.alert_status] = (alertStatusCounts[row.alert_status] ?? 0) + 1;
+      }
+      const assignmentStatusCounts: Record<string, number> = {};
+      const responseTimes: number[] = [];
+      for (const row of assignmentResult.data ?? []) {
+        assignmentStatusCounts[row.status] = (assignmentStatusCounts[row.status] ?? 0) + 1;
+        if (row.accepted_at) {
+          const elapsed = new Date(row.accepted_at).getTime() - new Date(row.created_at).getTime();
+          if (Number.isFinite(elapsed) && elapsed >= 0) responseTimes.push(elapsed);
+        }
+      }
+      const averageAcceptanceMs = responseTimes.length
+        ? Math.round(responseTimes.reduce((sum, value) => sum + value, 0) / responseTimes.length)
+        : null;
+      return json({
+        success: true,
+        sample_limit: 1000,
+        alert_total_in_sample: alertResult.data?.length ?? 0,
+        assignment_total_in_sample: assignmentResult.data?.length ?? 0,
+        category_counts: categoryCounts,
+        alert_status_counts: alertStatusCounts,
+        assignment_status_counts: assignmentStatusCounts,
+        average_acceptance_ms: averageAcceptanceMs,
+      });
+    }
+
     return json({ error: 'Unknown administrator action' }, 400);
   } catch (error) {
     console.error('Guardian admin request failed:', error instanceof Error ? error.message : 'unknown');

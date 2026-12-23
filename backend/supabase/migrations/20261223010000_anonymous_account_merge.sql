@@ -58,6 +58,10 @@ alter table public.guardian_alerts
   on delete cascade
   deferrable initially deferred;
 
+create unique index if not exists audit_logs_account_merge_unique_idx
+  on public.audit_logs(actor_user_id, entity_id)
+  where action = 'anonymous_account_merged' and entity_type = 'auth_user';
+
 create or replace function public.merge_anonymous_account(
   source_user_id uuid,
   target_user_id uuid
@@ -89,10 +93,12 @@ begin
   end if;
 
   select u.is_anonymous into source_is_anonymous
-  from auth.users u where u.id = source_user_id;
+  from auth.users u where u.id = source_user_id
+  for update;
 
   select u.is_anonymous into target_is_anonymous
-  from auth.users u where u.id = target_user_id;
+  from auth.users u where u.id = target_user_id
+  for update;
 
   if source_is_anonymous is distinct from true then
     raise exception 'Source account is not an anonymous account' using errcode = '42501';

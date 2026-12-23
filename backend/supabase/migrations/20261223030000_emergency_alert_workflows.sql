@@ -19,6 +19,8 @@ create index if not exists alerts_open_owner_recent_idx
 
 -- All new alerts must pass through the authenticated alert-workflow Edge Function.
 revoke insert on public.alerts from anon, authenticated;
+revoke insert (device_uuid, text, category, location, photo_url, audio_url, is_guardian_alert)
+  on public.alerts from authenticated;
 revoke update (deleted) on public.alerts from anon, authenticated;
 
 drop policy if exists alerts_insert_own_pending on public.alerts;
@@ -287,7 +289,8 @@ begin
   if coalesce(auth.role(), '') <> 'service_role' then
     raise exception 'Service role required' using errcode = '42501';
   end if;
-  if p_alert_id is null or p_actor_user_id is null or p_action not in ('cancel', 'resolve') then
+  if p_alert_id is null or p_actor_user_id is null or p_action is null
+     or p_action not in ('cancel', 'resolve') then
     raise exception 'Invalid alert transition' using errcode = '22023';
   end if;
   if v_reason is not null and char_length(v_reason) > 1000 then

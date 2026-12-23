@@ -491,7 +491,7 @@ begin
     raise exception 'Service role required' using errcode = '42501';
   end if;
 
-  insert into public.notification_deliveries (
+  insert into public.notification_deliveries as nd (
     guardian_alert_id, alert_id, recipient_user_id, device_token_id, status, last_error
   )
   select
@@ -528,8 +528,8 @@ begin
         status = case when excluded.device_token_id is null then 'failed' else 'queued' end,
         last_error = excluded.last_error,
         updated_at = now()
-    where public.notification_deliveries.status in ('queued', 'failed')
-      and public.notification_deliveries.attempt_count < 3;
+    where nd.status in ('queued', 'failed')
+      and nd.attempt_count < 3;
 
   select count(*)::integer into v_queued
   from public.notification_deliveries
@@ -716,6 +716,9 @@ begin
   end if;
 
   if p_action = 'update_text' then
+    if p_text is null or char_length(btrim(p_text)) = 0 then
+      raise exception 'Alert description cannot be empty' using errcode = '22023';
+    end if;
     if v_alert.alert_status not in ('pending', 'active', 'en_route') or v_alert.expires_at <= now() then
       raise exception 'This alert can no longer be edited' using errcode = '23514';
     end if;

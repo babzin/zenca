@@ -33,6 +33,9 @@ values
   ('00000000-0000-4000-8000-000000000104', 'authenticated', 'authenticated', 'phase4-outsider@example.invalid', '', now(), false),
   ('00000000-0000-4000-8000-000000000105', 'authenticated', 'authenticated', 'phase4-alert-owner@example.invalid', '', now(), false);
 
+insert into auth.users (id, aud, role, email, email_confirmed_at, encrypted_password, is_anonymous)
+values ('00000000-0000-4000-8000-000000000106', 'authenticated', 'authenticated', 'phase4-unverified@example.invalid', null, '', false);
+
 insert into public.citizen_devices (device_uuid, user_id, platform)
 values
   ('00000000-0000-4000-8000-000000000110', '00000000-0000-4000-8000-000000000100', 'web'),
@@ -40,7 +43,8 @@ values
   ('00000000-0000-4000-8000-000000000112', '00000000-0000-4000-8000-000000000102', 'web'),
   ('00000000-0000-4000-8000-000000000113', '00000000-0000-4000-8000-000000000103', 'web'),
   ('00000000-0000-4000-8000-000000000114', '00000000-0000-4000-8000-000000000104', 'web'),
-  ('00000000-0000-4000-8000-000000000115', '00000000-0000-4000-8000-000000000105', 'web');
+  ('00000000-0000-4000-8000-000000000115', '00000000-0000-4000-8000-000000000105', 'web'),
+  ('00000000-0000-4000-8000-000000000116', '00000000-0000-4000-8000-000000000106', 'web');
 
 insert into public.staff_members (user_id, role, is_active)
 values ('00000000-0000-4000-8000-000000000100', 'platform_admin', true);
@@ -168,7 +172,21 @@ select throws_ok(
 );
 
 select throws_ok(
-  $$select public.submit_guardian_application(
+  $select public.submit_guardian_application(
+    '00000000-0000-4000-8000-000000000106',
+    '00000000-0000-4000-8000-000000000116',
+    repeat('f', 64),
+    'Unverified Email Applicant',
+    '+2348000000601',
+    'other', null, null, null, null, null, null, null
+  )$,
+  '42501',
+  null,
+  'an account without a confirmed email cannot submit a guardian application'
+);
+
+select throws_ok(
+  $select public.submit_guardian_application(
     '00000000-0000-4000-8000-000000000104',
     '00000000-0000-4000-8000-000000000114',
     repeat('d', 64),

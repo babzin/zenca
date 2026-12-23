@@ -51,6 +51,23 @@ serve(async (req: Request) => {
     const { data: authData, error: authError } = await authClient.auth.getUser();
     if (authError || !authData.user) return json({ error: 'Invalid or expired session' }, 401);
 
+    if (authData.user.is_anonymous !== true) {
+      if (!authData.user.email || typeof body.password !== 'string'
+        || body.password.length < 8 || body.password.length > 256) {
+        return json({ error: 'Re-enter your account password to confirm deletion.' }, 401);
+      }
+      const reauthClient = createClient(supabaseUrl, anonKey, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+      const { data: reauthData, error: reauthError } = await reauthClient.auth.signInWithPassword({
+        email: authData.user.email,
+        password: body.password,
+      });
+      if (reauthError || reauthData.user?.id !== authData.user.id) {
+        return json({ error: 'Password verification failed. Your account was not deleted.' }, 401);
+      }
+    }
+
     const admin = createClient(supabaseUrl, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });

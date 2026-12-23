@@ -29,8 +29,8 @@ export const sendAlert = async (text, category, lat, lng, photoBase64 = null, au
 
   if (error) throw error;
 
-  // The alert record exists from this point onward. Return a truthful delivery
-  // state instead of treating a failed matching/notification request as success.
+  // The alert record is owned by auth.uid(); device_uuid is installation
+  // metadata only and is never used as the authorization check.
   if (!EDGE_URL) return { id: alert.id, status: 'matching_unavailable' };
 
   let guardians;
@@ -38,7 +38,7 @@ export const sendAlert = async (text, category, lat, lng, photoBase64 = null, au
     const findRes = await fetch(`${EDGE_URL}/find-guardians`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ lat, lng, user_device_uuid: device_uuid }),
+      body: JSON.stringify({ lat, lng, alert_id: alert.id }),
     });
     if (!findRes.ok) return { id: alert.id, status: 'matching_failed' };
     const findData = await findRes.json();
@@ -56,17 +56,7 @@ export const sendAlert = async (text, category, lat, lng, photoBase64 = null, au
     const notifyRes = await fetch(`${EDGE_URL}/notify-guardians`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        alert_id: alert.id,
-        guardians,
-        user_device_uuid: device_uuid,
-        text: text || '',
-        category,
-        photo_url: photoUrl,
-        audio_url: audioUrl,
-        lat,
-        lng,
-      }),
+      body: JSON.stringify({ alert_id: alert.id }),
     });
     if (!notifyRes.ok) return { id: alert.id, status: 'notification_failed' };
     return { id: alert.id, status: 'notification_requested' };
@@ -90,21 +80,23 @@ export const fetchNearbyAlerts = async (lat, lng, radius_km = 5) => {
 };
 
 export const updateAlert = async (id, newText) => {
-  const device_uuid = await getDeviceUUID();
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  if (userError || !userData.user) throw userError || new Error('Authentication required.');
   const { error } = await supabase
     .from('alerts')
-    .update({ text: newText, updated_at: new Date().toISOString() })
+    .update({ text: newText })
     .eq('id', id)
-    .eq('device_uuid', device_uuid);
+    .eq('user_id', userData.user.id);
   if (error) throw error;
 };
 
 export const deleteAlert = async (id) => {
-  const device_uuid = await getDeviceUUID();
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  if (userError || !userData.user) throw userError || new Error('Authentication required.');
   const { error } = await supabase
     .from('alerts')
     .update({ deleted: true })
     .eq('id', id)
-    .eq('device_uuid', device_uuid);
+    .eq('user_id', userData.user.id);
   if (error) throw error;
 };

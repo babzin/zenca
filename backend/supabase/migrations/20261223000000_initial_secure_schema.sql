@@ -167,6 +167,7 @@ create table if not exists public.guardians (
   updated_at timestamptz not null default now(),
   constraint guardians_device_owner_fk foreign key (device_uuid, user_id)
     references public.citizen_devices(device_uuid, user_id) on delete restrict,
+  constraint guardians_identity_device_unique unique (id, user_id, device_uuid),
   constraint guardians_full_name_length check (char_length(full_name) between 1 and 160),
   constraint guardians_phone_length check (char_length(phone) between 5 and 32)
 );
@@ -184,7 +185,7 @@ create index if not exists guardians_location_gix
 create table if not exists public.guardian_alerts (
   id uuid primary key default gen_random_uuid(),
   alert_id uuid not null references public.alerts(id) on delete cascade,
-  guardian_id uuid not null references public.guardians(id) on delete cascade,
+  guardian_id uuid not null,
   guardian_user_id uuid not null references auth.users(id) on delete cascade,
   guardian_device_uuid uuid not null,
   status text not null default 'pending'
@@ -194,6 +195,9 @@ create table if not exists public.guardian_alerts (
   arrived_at timestamptz,
   completed_at timestamptz,
   updated_at timestamptz not null default now(),
+  constraint guardian_alerts_guardian_identity_fk
+    foreign key (guardian_id, guardian_user_id, guardian_device_uuid)
+    references public.guardians(id, user_id, device_uuid) on delete cascade,
   constraint guardian_alerts_one_assignment unique(alert_id, guardian_user_id)
 );
 

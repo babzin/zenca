@@ -18,6 +18,8 @@ create table if not exists public.guardian_invites (
     check (char_length(token_prefix) = 8),
   email text,
   created_by uuid not null references auth.users(id) on delete restrict,
+  eligibility_verified_by uuid not null references auth.users(id) on delete restrict,
+  eligibility_verified_at timestamptz not null default now(),
   used_by uuid references auth.users(id) on delete restrict,
   application_id uuid references public.guardian_applications(id) on delete restrict,
   expires_at timestamptz not null,

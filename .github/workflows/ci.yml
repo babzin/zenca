@@ -105,3 +105,19 @@ jobs:
           deno check backend/supabase/functions/delete-account/index.ts
           deno test backend/supabase/functions/_shared/notificationWorkerAuth.test.ts
           deno test backend/supabase/functions/_shared/privacy.test.ts
+  release-preflight:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Validate release and deployment configuration
+        run: node scripts/zenca-release-preflight.mjs
+
+      - name: Test release preflight failure cases
+        run: node --test scripts/zenca-release-preflight.test.mjs

@@ -35,11 +35,6 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/zenca-web/package-lock.json
 
-      - name: Resolve non-breaking dependency security updates
-        run: |
-          npm audit fix --package-lock-only --ignore-scripts
-          git diff --unified=1 -- package-lock.json
-
       - name: Install locked dependencies
         run: npm ci
 
@@ -47,6 +42,9 @@ jobs:
         run: |
           npm audit --json > "$RUNNER_TEMP/zenca-npm-audit.json" || true
           node -e "const a=require(process.env.RUNNER_TEMP + '/zenca-npm-audit.json'); for (const [name,v] of Object.entries(a.vulnerabilities || {})) console.log(JSON.stringify({name,severity:v.severity,range:v.range,fixAvailable:v.fixAvailable,via:(v.via || []).map(x => typeof x === 'string' ? x : {title:x.title,url:x.url,range:x.range})}));"
+
+      - name: Enforce dependency security audit
+        run: npm audit --audit-level=high
 
       - name: Build frontend
         run: npm run build

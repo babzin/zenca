@@ -74,3 +74,6 @@ verify_jwt = true
 
 [functions.chat-messages]
 verify_jwt = true
+
+[functions.track-alert]
+verify_jwt = true

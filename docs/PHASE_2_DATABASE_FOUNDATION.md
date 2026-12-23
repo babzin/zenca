@@ -28,6 +28,7 @@ The migration is in `backend/supabase/migrations/20261223000000_initial_secure_s
 | `guardians` | Verified guardian profile, availability and location | Guardian read; service-controlled writes |
 | `guardian_alerts` | Guardian-to-alert assignments and lifecycle timestamps | Assigned guardian / alert owner read |
 | `agencies` | Participating agency directory | Authenticated read of active agencies |
+| `agency_alerts` | Alert assignments to agencies | Assigned agency staff / platform administrator read |
 | `staff_members` | Trusted staff role and agency membership | Staff member reads own role; service provisioning |
 | `chat_messages` | Alert participant messages | Participants read; server writes |
 | `notification_deliveries` | Durable push delivery lifecycle | Service only |
@@ -39,7 +40,7 @@ The migration is in `backend/supabase/migrations/20261223000000_initial_secure_s
 1. RLS is enabled on every application and operational table.
 2. Policies are deny-by-default. No broad authenticated-user read policy is created.
 3. Client writes are limited to citizen alert creation/limited edits, trusted contacts and new guardian application metadata.
-4. Guardian verification, guardian availability, assignment transitions, staff provisioning, push token management and chat writes are reserved for trusted backend operations.
+4. Guardian verification, guardian availability, assignment transitions, staff provisioning, push token management and chat writes are reserved for trusted backend operations. Agency staff can read only alert/chat records assigned to their own agency; platform administrators have broader staff access.
 5. The general guardian application table intentionally has no plaintext NIN or BVN columns. The current client submission of these fields must be removed before the application is integrated with this schema. Any future identity check requires a separate purpose, provider, access boundary, retention schedule and deletion process.
 6. Exact alert coordinates are not returned by the nearby-alert RPC. It snaps the returned map point to a coarse grid while using the true coordinates for radius matching.
 7. The device-recipient RPC is executable only by the Supabase service role and returns FCM tokens only to trusted backend code.
@@ -56,7 +57,7 @@ supabase test db
 
 The migration assumes Supabase Auth is enabled and PostGIS is available (the migration enables it in the `extensions` schema). Review extension availability and run the test suite on a disposable project before applying to production.
 
-The pgTAP suite checks core table presence, RLS enablement and key RPC execute privileges. It is a schema/grant baseline, not a complete cross-user penetration test. Phase 3 and Phase 4 must add tests that create distinct authenticated principals and prove cross-user reads/writes, staff escalation and guardian impersonation are denied.
+The pgTAP suite runs 38 checks covering all 14 tables, RLS enablement, grants, cross-user read isolation, device-ownership foreign keys, and the approximate-location behaviour of the nearby-alert RPC. It is a strong schema/security baseline, not a complete penetration test. Phase 3 and Phase 4 must extend it to cover authenticated device registration, staff escalation, guardian impersonation, invitation abuse and assignment lifecycle transitions.
 
 ## Intentional integration boundary
 

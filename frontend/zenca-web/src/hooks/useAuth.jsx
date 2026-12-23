@@ -145,8 +145,15 @@ export const AuthProvider = ({ children }) => {
           throw new Error('Account transfer failed and the previous guest session could not be restored. Do not clear browser data; contact support.');
         }
         setUser(guestUser);
-        setDeviceReady(true);
         setAuthError(error);
+        try {
+          await registerCurrentDevice();
+          setDeviceReady(true);
+          setDeviceError(null);
+        } catch (registrationError) {
+          setDeviceReady(false);
+          setDeviceError(registrationError);
+        }
         throw new Error('We could not safely transfer your guest data. Your original guest session has been restored; nothing was deleted.');
       }
     }

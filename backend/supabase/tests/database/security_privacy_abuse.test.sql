@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(17);
+select plan(16);
 
 insert into auth.users (id, aud, role, email, encrypted_password, is_anonymous)
 values
@@ -14,6 +14,17 @@ insert into public.citizen_devices (device_uuid, user_id, platform)
 values
   ('00000000-0000-4000-8000-000000000911', '00000000-0000-4000-8000-000000000901', 'web'),
   ('00000000-0000-4000-8000-000000000912', '00000000-0000-4000-8000-000000000902', 'web');
+
+insert into public.alerts (user_id, device_uuid, client_request_id, text, category, location, alert_status)
+values (
+  '00000000-0000-4000-8000-000000000902',
+  '00000000-0000-4000-8000-000000000912',
+  '00000000-0000-4000-8000-000000000922',
+  'Phase 10 active alert',
+  'other',
+  extensions.st_setsrid(extensions.st_makepoint(3.4, 6.5), 4326)::extensions.geography,
+  'active'
+);
 
 select ok((select relrowsecurity from pg_class where oid = 'public.api_rate_limit_buckets'::regclass),
   'rate-limit counters have row-level security enabled');

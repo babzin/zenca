@@ -16,7 +16,7 @@ The queue supports `queued`, `sending`, `accepted`, `failed`, `cancelled` and `d
 
 ## 2. FCM worker
 
-`process-notification-queue` accepts only a service-role JWT (the Supabase gateway verifies the JWT signature). It:
+`process-notification-queue` accepts only a timestamped HMAC-signed internal request. JWT verification is disabled for this one worker endpoint, but each request must carry a valid signature over its timestamp and exact body; signatures older than 60 seconds are rejected. The HMAC secret is held in Edge Function secrets and Supabase Vault, not in request headers. The worker itself uses the server-side service-role key for database access. It:
 1. Validates the FCM project and service-account configuration before claiming jobs.
 2. Claims a bounded batch and rechecks that each device token is still active immediately before sending.
 3. Sends data-only FCM HTTP v1 messages through a shared OAuth/WebCrypto helper.
@@ -87,6 +87,7 @@ CI also type-checks the new worker, FCM helper, device token endpoints, chat end
 Set these secrets in the Supabase project:
 - `FCM_PROJECT_ID`
 - `FCM_SERVICE_ACCOUNT_JSON` (service-account JSON with Firebase Cloud Messaging send permission)
+- `NOTIFICATION_WORKER_SECRET` (at least 32 random characters; shared with the Vault-backed Cron script)
 
 Do not put service-account JSON or private keys in frontend environment variables or Git.
 
@@ -105,9 +106,9 @@ These identify the public Firebase web app; they are not a substitute for the se
 
 ### Scheduled retry worker
 
-After enabling Supabase `pg_cron`, `pg_net` and Vault, run `backend/supabase/setup/notification_worker_cron.sql` once in the Supabase SQL Editor. It stores the worker URL, service-role JWT and anon key in Vault, then schedules the worker every minute. Replace the placeholders in the SQL Editor only; never commit real values.
+After enabling Supabase `pg_cron`, `pg_net` and Vault, run `backend/supabase/setup/notification_worker_cron.sql` once in the Supabase SQL Editor. It stores the worker URL, HMAC secret and anon/publishable key in Vault, then schedules the worker every minute. The scheduled request contains only a timestamped signature, not the HMAC secret or service-role key. Replace the placeholders in the SQL Editor only; never commit real values.
 
-Until the Firebase secrets and scheduled worker are configured in the target Supabase/hosting environments, the code can queue notifications and attempt immediate dispatch, but real delivery and automatic retry operation are not verified.
+The alert/chat workflows also use the same HMAC helper for immediate worker invocation. Until the Firebase secrets, NOTIFICATION_WORKER_SECRET, Vault values and scheduled worker are configured in the target Supabase/hosting environments, the code can queue notifications but real delivery and automatic retry operation are not verified.
 
 ## 9. Known limitations
 

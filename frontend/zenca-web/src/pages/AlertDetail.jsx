@@ -1,7 +1,7 @@
-// src/pages/AlertDetail.jsx
 import React, { useState, useEffect } from 'react';
 import { useParams, useLocation } from 'react-router-dom';
 import { supabase } from '../services/supabase';
+import { parsePostgisPoint } from '../utils/geo';
 import ChatBubble from '../components/ChatBubble';
 import ZencaLoader from '../components/ZencaLoader';
 
@@ -9,36 +9,52 @@ export default function AlertDetail() {
   const { id } = useParams();
   const location = useLocation();
   const [alert, setAlert] = useState(null);
+  const [responders, setResponders] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const isGuardian = location.state?.isGuardian || false;
 
   useEffect(() => {
+    let active = true;
     const fetchAlert = async () => {
+      setLoading(true);
+      setLoadError('');
       try {
-        const { data, error } = await supabase
-          .from('alerts')
-          .select('*')
-          .eq('id', id)
-          .single();
+        const { data, error } = await supabase.functions.invoke('track-alert', {
+          body: { alert_id: id },
+        });
         if (error) throw error;
-        setAlert(data);
-      } catch (err) {
-        console.error('Error fetching alert:', err);
+        if (!data?.success || !data.alert) throw new Error(data?.error || 'Alert not found or access denied.');
+        if (active) {
+          setAlert(data.alert);
+          setResponders(Array.isArray(data.responders) ? data.responders : []);
+        }
+      } catch (error) {
+        console.error('Error fetching authorized alert details:', error);
+        if (active) {
+          setAlert(null);
+          setLoadError(error.message || 'Could not load alert details.');
+        }
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
-    fetchAlert();
+
+    if (id) fetchAlert();
+    else {
+      setLoadError('Invalid alert identifier.');
+      setLoading(false);
+    }
+
+    return () => { active = false; };
   }, [id]);
 
-  if (loading) {
-    return <ZencaLoader fullScreen />;
-  }
+  if (loading) return <ZencaLoader fullScreen />;
 
   if (!alert) {
     return (
-      <div className="text-center py-12 text-gray-600 dark:text-gray-400">
-        Alert not found.
+      <div className="text-center py-12 text-gray-600 dark:text-gray-400" role="alert">
+        {loadError || 'Alert not found or you are not authorized to view it.'}
       </div>
     );
   }
@@ -58,24 +74,15 @@ export default function AlertDetail() {
     window.location.href = 'tel:112';
   };
 
-  // Extract lat/lng from location geometry (PostGIS)
-  let latitude = null;
-  let longitude = null;
-  if (alert.location) {
-    const match = alert.location.match(/POINT\(([-\d.]+) ([-\d.]+)\)/);
-    if (match) {
-      longitude = parseFloat(match[1]);
-      latitude = parseFloat(match[2]);
-    }
-  }
+  const point = parsePostgisPoint(alert.location);
+  const latitude = point?.latitude ?? null;
+  const longitude = point?.longitude ?? null;
 
   return (
     <div className="max-w-2xl mx-auto relative">
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-6">
-        <div className="flex justify-between items-start">
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
-            Alert Details
-          </h1>
+        <div className="flex justify-between items-start gap-3">
+          <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Alert Details</h1>
           <span className="px-3 py-1 text-sm font-semibold rounded-full bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200">
             {getCategoryName(alert.category)}
           </span>
@@ -88,21 +95,13 @@ export default function AlertDetail() {
 
           <div className="text-sm text-gray-500 dark:text-gray-400">
             <p>Sent: {new Date(alert.created_at).toLocaleString()}</p>
-            {alert.updated_at && (
-              <p>Updated: {new Date(alert.updated_at).toLocaleString()}</p>
-            )}
-            {alert.alert_status && (
-              <p>Status: <span className="font-semibold">{alert.alert_status}</span></p>
-            )}
+            {alert.updated_at && <p>Updated: {new Date(alert.updated_at).toLocaleString()}</p>}
+            {alert.status && <p>Status: <span className="font-semibold">{alert.status}</span></p>}
           </div>
 
           {alert.photo_url && (
             <div className="mt-3">
-              <img
-                src={alert.photo_url}
-                alt="Alert photo"
-                className="rounded-lg max-h-80 w-full object-cover"
-              />
+              <img src={alert.photo_url} alt="Alert attachment" className="rounded-lg max-h-80 w-full object-cover" />
             </div>
           )}
 
@@ -115,7 +114,7 @@ export default function AlertDetail() {
             </div>
           )}
 
-          {latitude && longitude && (
+          {latitude !== null && longitude !== null && (
             <div className="mt-3">
               <p className="text-sm text-gray-500 dark:text-gray-400">
                 Location: {latitude.toFixed(6)}, {longitude.toFixed(6)}
@@ -123,14 +122,24 @@ export default function AlertDetail() {
             </div>
           )}
 
+          {responders.length > 0 && (
+            <section className="mt-4 border-t border-gray-200 dark:border-gray-700 pt-4">
+              <h2 className="font-semibold text-gray-900 dark:text-white">Assigned responders</h2>
+              <ul className="mt-2 space-y-2">
+                {responders.map((responder, index) => (
+                  <li key={responder.status + responder.assigned_at + index} className="text-sm text-gray-600 dark:text-gray-300">
+                    {responder.name} · {String(responder.status || 'assigned').replaceAll('_', ' ')}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
           <div className="flex flex-wrap gap-3 mt-4">
-            <button
-              onClick={handleCallEmergency}
-              className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-md text-sm font-medium"
-            >
-              📞 Call 112
+            <button type="button" onClick={handleCallEmergency} className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-md text-sm font-medium">
+              Call 112
             </button>
-            {latitude && longitude && (
+            {latitude !== null && longitude !== null && (
               <a
                 href={`https://www.google.com/maps/search/?api=1&query=${latitude},${longitude}`}
                 target="_blank"
@@ -144,8 +153,7 @@ export default function AlertDetail() {
         </div>
       </div>
 
-      {/* Chat Bubble – only if alert is still active (not resolved) */}
-      {alert.alert_status !== 'completed' && alert.alert_status !== 'expired' && (
+      {alert.status !== 'completed' && alert.status !== 'expired' && alert.status !== 'cancelled' && (
         <ChatBubble alertId={id} isGuardian={isGuardian} />
       )}
     </div>

@@ -100,14 +100,14 @@ select is((select name from public.trusted_contacts where user_id = auth.uid() a
   'Primary Two', 'setting a new primary contact clears the previous primary flag');
 
 select throws_ok(
-  $$select public.save_trusted_contact(
+  $query$select public.save_trusted_contact(
     null,
     '00000000-0000-4000-8000-000000000112',
     'Cross Account Contact',
     '+2348000000199',
     'other',
     false
-  )$$,
+  )$query$,
   '42501',
   null,
   'a user cannot attach a trusted contact to another account device'
@@ -155,70 +155,70 @@ select ok((
 )::boolean, 'same-account retries return the existing application without consuming the invitation twice');
 
 select throws_ok(
-  $$select public.submit_guardian_application(
+  $query$select public.submit_guardian_application(
     '00000000-0000-4000-8000-000000000104',
     '00000000-0000-4000-8000-000000000114',
     repeat('f', 64),
     'Unknown Applicant',
     '+2348000000401',
     'other', null, null, null, null, null, null, null
-  )$$,
+  )$query$,
   '22023',
   null,
   'an invalid invitation token is rejected'
 );
 
 select throws_ok(
-  $$select public.submit_guardian_application(
+  $query$select public.submit_guardian_application(
     '00000000-0000-4000-8000-000000000106',
     '00000000-0000-4000-8000-000000000116',
     repeat('f', 64),
     'Unverified Email Applicant',
     '+2348000000601',
     'other', null, null, null, null, null, null, null
-  )$$,
+  )$query$,
   '42501',
   null,
   'an account without a confirmed email cannot submit a guardian application'
 );
 
 select throws_ok(
-  $$select public.submit_guardian_application(
+  $query$select public.submit_guardian_application(
     '00000000-0000-4000-8000-000000000104',
     '00000000-0000-4000-8000-000000000114',
     repeat('d', 64),
     'Email Mismatch Applicant',
     '+2348000000401',
     'other', null, null, null, null, null, null, null
-  )$$,
+  )$query$,
   '42501',
   null,
   'an email-bound invitation cannot be used by a different account email'
 );
 
 select throws_ok(
-  $$select public.submit_guardian_application(
+  $query$select public.submit_guardian_application(
     '00000000-0000-4000-8000-000000000104',
     '00000000-0000-4000-8000-000000000114',
     repeat('e', 64),
     'Expired Invitation Applicant',
     '+2348000000401',
     'other', null, null, null, null, null, null, null
-  )$$,
+  )$query$,
   '22023',
   null,
   'an expired invitation cannot be used'
 );
 
 select throws_ok(
-  $$select public.submit_guardian_application(
+  $query$select public.submit_guardian_application(
     '00000000-0000-4000-8000-000000000101',
     '00000000-0000-4000-8000-000000000112',
     repeat('b', 64),
     'Device Mismatch Applicant',
     '+2348000000201',
     'other', null, null, null, null, null, null, null
-  )$$,
+  )$query$,
   '42501',
   null,
   'application submission cannot claim a device owned by another account'
@@ -355,22 +355,22 @@ select is((select alert_status from public.alerts where text = 'Phase four guard
   'en_route', 'guardian completion keeps an alert open while an agency assignment remains active');
 
 select throws_ok(
-  $$select public.transition_guardian_alert(
+  $query$select public.transition_guardian_alert(
     (select ga.id from public.guardian_alerts ga join public.alerts a on a.id = ga.alert_id where a.text = 'Phase four workflow alert one'),
     '00000000-0000-4000-8000-000000000101',
     'en_route'
-  )$$,
+  )$query$,
   '23514',
   null,
   'completed assignments cannot move backwards to an active status'
 );
 
 select throws_ok(
-  $$select public.transition_guardian_alert(
+  $query$select public.transition_guardian_alert(
     (select ga.id from public.guardian_alerts ga join public.alerts a on a.id = ga.alert_id where a.text = 'Phase four workflow alert one'),
     '00000000-0000-4000-8000-000000000104',
     'accepted'
-  )$$,
+  )$query$,
   '42501',
   null,
   'a different account cannot transition another guardian assignment'
@@ -396,11 +396,11 @@ select is((select status from public.guardian_alerts ga join public.alerts a on 
   'cancelled', 'revocation cancels the guardian remaining active assignment');
 
 select throws_ok(
-  $$select public.transition_guardian_alert(
+  $query$select public.transition_guardian_alert(
     (select ga.id from public.guardian_alerts ga join public.alerts a on a.id = ga.alert_id where a.text = 'Phase four workflow alert two'),
     '00000000-0000-4000-8000-000000000101',
     'accepted'
-  )$$,
+  )$query$,
   '42501',
   null,
   'a revoked guardian cannot accept an assignment'

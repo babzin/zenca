@@ -56,13 +56,14 @@ grant all on public.guardian_invites to service_role;
 -- Unassigned guardians and revoked/cancelled assignments do not gain access.
 create or replace function public.is_assigned_guardian_for_alert(p_alert_id uuid)
 returns boolean
-language sql
+language plpgsql
 stable
 security definer
 set search_path = public, pg_temp
 set row_security = off
-as $$
-  select exists (
+as $assigned_guardian$
+begin
+  return exists (
     select 1
     from public.guardian_alerts ga
     join public.guardians g
@@ -75,7 +76,8 @@ as $$
       and g.is_verified = true
       and g.revoked_at is null
   );
-$$;
+end;
+$assigned_guardian$;
 
 revoke all on function public.is_assigned_guardian_for_alert(uuid) from public, anon;
 grant execute on function public.is_assigned_guardian_for_alert(uuid) to authenticated;

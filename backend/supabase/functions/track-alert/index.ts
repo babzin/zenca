@@ -3,18 +3,26 @@
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.112.2';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': Deno.env.get('APP_ORIGIN') ?? '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Vary': 'Origin',
-  'Cache-Control': 'no-store',
-};
+function corsHeadersFor(req: Request) {
+  const origin = req.headers.get('Origin');
+  const configuredOrigins = [
+    Deno.env.get('APP_ORIGIN') ?? '',
+    ...(Deno.env.get('TRACKER_ALLOWED_ORIGINS') ?? '').split(','),
+  ].map((value) => value.trim()).filter(Boolean);
+  const originAllowed = !origin || configuredOrigins.length === 0 || configuredOrigins.includes(origin);
+  return {
+    ...(originAllowed ? { 'Access-Control-Allow-Origin': origin || '*' } : {}),
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Vary': 'Origin',
+    'Cache-Control': 'no-store',
+  };
+}
 
-function json(body: Record<string, unknown>, status = 200) {
+function response(req: Request, body: Record<string, unknown>, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { ...corsHeaders, 'Content-Type': 'application/json; charset=utf-8' },
+    headers: { ...corsHeadersFor(req), 'Content-Type': 'application/json; charset=utf-8' },
   });
 }
 
@@ -24,8 +32,8 @@ function validUuid(value: unknown): value is string {
 }
 
 serve(async (req: Request) => {
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
-  if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeadersFor(req) });
+  if (req.method !== 'POST') return response(req,{ error: 'Method not allowed' }, 405);
 
   const authorization = req.headers.get('Authorization');
   if (!authorization?.startsWith('Bearer ')) return json({ error: 'Sign in to view this tracking page' }, 401);

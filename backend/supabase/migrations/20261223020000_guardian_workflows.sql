@@ -20,6 +20,10 @@ create table if not exists public.guardian_invites (
   created_by uuid not null references auth.users(id) on delete restrict,
   eligibility_verified_by uuid not null references auth.users(id) on delete restrict,
   eligibility_verified_at timestamptz not null default now(),
+  eligibility_verification_method text not null
+    check (eligibility_verification_method in ('approved_provider', 'in_person_review')),
+  eligibility_verification_reference text not null
+    check (char_length(eligibility_verification_reference) between 6 and 128),
   used_by uuid references auth.users(id) on delete restrict,
   application_id uuid references public.guardian_applications(id) on delete restrict,
   expires_at timestamptz not null,

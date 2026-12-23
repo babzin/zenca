@@ -85,6 +85,7 @@ set search_path = public, pg_temp
 as $$
 declare
   v_device_ids uuid[];
+  v_user_email text;
   v_deleted_messages integer := 0;
   v_deleted_alerts integer := 0;
   v_deleted_devices integer := 0;
@@ -92,7 +93,14 @@ begin
   if coalesce(auth.role(), '') <> 'service_role' then
     raise exception 'Service role required' using errcode = '42501';
   end if;
-  if p_user_id is null or not exists (select 1 from auth.users where id = p_user_id for update) then
+  if p_user_id is null then
+    raise exception 'Account not found' using errcode = 'P0002';
+  end if;
+  select email into v_user_email
+  from auth.users
+  where id = p_user_id
+  for update;
+  if not found then
     raise exception 'Account not found' using errcode = 'P0002';
   end if;
 
@@ -139,6 +147,11 @@ begin
      or entity_id in (select id from public.guardian_applications where user_id = p_user_id)
      or entity_id in (select id from public.guardians where user_id = p_user_id)
      or entity_id in (select id from public.trusted_contacts where user_id = p_user_id)
+     or entity_id in (select id from public.guardian_invites
+                      where created_by = p_user_id
+                         or eligibility_verified_by = p_user_id
+                         or used_by = p_user_id
+                         or (v_user_email is not null and lower(email) = lower(v_user_email)))
      or entity_id in (select device_uuid from public.citizen_devices where user_id = p_user_id);
 
   delete from public.chat_messages
@@ -149,6 +162,13 @@ begin
   delete from public.guardian_alerts
   where guardian_user_id = p_user_id
      or alert_id in (select id from public.alerts where user_id = p_user_id);
+
+  delete from public.guardian_invites
+  where created_by = p_user_id
+     or eligibility_verified_by = p_user_id
+     or used_by = p_user_id
+     or (v_user_email is not null and lower(email) = lower(v_user_email))
+     or application_id in (select id from public.guardian_applications where user_id = p_user_id);
 
   delete from public.guardian_applications where user_id = p_user_id;
   delete from public.guardians where user_id = p_user_id;

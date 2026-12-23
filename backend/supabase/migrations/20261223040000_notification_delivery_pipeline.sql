@@ -143,11 +143,11 @@ begin
         is_active = true,
         last_location = case
           when p_lat is not null then excluded.last_location
-          else public.device_tokens.last_location
+          else device_tokens.last_location
         end,
         last_location_updated_at = case
           when p_lat is not null then excluded.last_location_updated_at
-          else public.device_tokens.last_location_updated_at
+          else device_tokens.last_location_updated_at
         end,
         token_updated_at = now(),
         last_seen_at = now();

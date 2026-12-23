@@ -1,7 +1,9 @@
 export function redactSensitiveText(value: string): string {
   return value
     .replace(/Bearer\s+[A-Za-z0-9._~+/-]+=*/gi, '[redacted bearer token]')
+    .replace(/\b(?:access_token|refresh_token|fcm_token|api[_-]?key|password)\s*[:=]\s*["']?[^,\s"'&]+/gi, '[redacted credential]')
     .replace(/eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g, '[redacted token]')
+    .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\b/gi, '[redacted id]')
     .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[redacted email]')
     .replace(/\+?\d[\d ()-]{7,}\d/g, '[redacted phone]')
     .replace(/[\r\n\t\u0000-\u001f]+/g, ' ')

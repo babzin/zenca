@@ -3,10 +3,11 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(41);
+select plan(43);
 
 select has_column('public', 'alerts', 'severity', 'alerts record a validated severity');
 select has_column('public', 'alerts', 'client_request_id', 'alerts support client idempotency keys');
+select has_column('public', 'guardians', 'last_location_updated_at', 'guardian locations have a freshness timestamp');
 select ok(not has_any_column_privilege('authenticated', 'public.alerts', 'INSERT'),
   'browser clients cannot bypass the server-authoritative alert creation workflow');
 select ok(not has_column_privilege('authenticated', 'public.alerts', 'deleted', 'UPDATE'),
@@ -93,6 +94,12 @@ select ok((
     3.3801
   )->>'success'
 )::boolean, 'available guardian can refresh their location');
+select throws_ok(
+  $query$select public.update_guardian_location(
+    '00000000-0000-4000-8000-000000000204', 6.5251, 3.3801
+  )$query$,
+  '42501', null, 'unavailable guardians cannot continue sharing location'
+);
 select ok((
   select abs(extensions.st_y(last_location::geometry) - 6.5251) < 0.00001
      and abs(extensions.st_x(last_location::geometry) - 3.3801) < 0.00001

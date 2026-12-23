@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(24);
+select plan(25);
 
 insert into auth.users (id, aud, role, email, encrypted_password, is_anonymous)
 values
@@ -98,6 +98,20 @@ insert into public.guardian_invites (
   now() + interval '7 days'
 );
 
+insert into public.guardian_invites (
+  token_hash, token_prefix, email, created_by, eligibility_verified_by,
+  eligibility_verification_method, eligibility_verification_reference, expires_at
+) values (
+  repeat('b', 64),
+  'bbbbbbbb',
+  'phase10-privacy@example.invalid',
+  '00000000-0000-4000-8000-000000000901',
+  '00000000-0000-4000-8000-000000000901',
+  'approved_provider',
+  'PHASE10-REF-901',
+  now() - interval '91 days'
+);
+
 select ok((select relrowsecurity from pg_class where oid = 'public.api_rate_limit_buckets'::regclass),
   'rate-limit counters have row-level security enabled');
 select ok(not has_table_privilege('anon', 'public.api_rate_limit_buckets', 'SELECT'),
@@ -151,6 +165,9 @@ select ok((select last_location is null and last_location_updated_at is null and
 select is((select count(*)::integer from public.api_rate_limit_buckets
   where user_id = '00000000-0000-4000-8000-000000000901' and action = 'phase10_test'),
   0, 'retention cleanup removes expired rate-limit buckets');
+select is((select count(*)::integer from public.guardian_invites
+  where token_prefix = 'bbbbbbbb'),
+  0, 'retention cleanup removes expired guardian invitations after 90 days');
 
 set local role service_role;
 select set_config('request.jwt.claim.role', 'service_role', true);

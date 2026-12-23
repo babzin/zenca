@@ -34,12 +34,32 @@ function validUuid(value: unknown): value is string {
 function parsePoint(value: unknown): { latitude: number; longitude: number } | null {
   if (typeof value !== 'string') return null;
   const match = value.match(/^POINT\s*\(\s*(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s*\)$/i);
-  if (!match) return null;
-  const longitude = Number(match[1]);
-  const latitude = Number(match[2]);
-  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)
-    || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) return null;
-  return { latitude, longitude };
+  if (match) {
+    const longitude = Number(match[1]);
+    const latitude = Number(match[2]);
+    if (Number.isFinite(latitude) && Number.isFinite(longitude)
+      && latitude >= -90 && latitude <= 90 && longitude >= -180 && longitude <= 180) {
+      return { latitude, longitude };
+    }
+  }
+
+  // PostGIS may serialize geography as 25-byte EWKB hex rather than WKT.
+  if (/^(?:[0-9a-f]{2}){25}$/i.test(value)) {
+    try {
+      const bytes = Uint8Array.from(value.match(/.{2}/g) ?? [], (pair) => Number.parseInt(pair, 16));
+      const view = new DataView(bytes.buffer);
+      const littleEndian = bytes[0] === 1;
+      const longitude = view.getFloat64(9, littleEndian);
+      const latitude = view.getFloat64(17, littleEndian);
+      if (Number.isFinite(latitude) && Number.isFinite(longitude)
+        && latitude >= -90 && latitude <= 90 && longitude >= -180 && longitude <= 180) {
+        return { latitude, longitude };
+      }
+    } catch {
+      return null;
+    }
+  }
+  return null;
 }
 
 let cachedAccessToken: string | null = null;
@@ -99,11 +119,12 @@ async function getFcmAccessToken(): Promise<string> {
   if (!response.ok) throw new Error(`FCM authentication failed with status ${response.status}`);
 
   const tokenData = await response.json() as { access_token?: string; expires_in?: number };
-  if (!tokenData.access_token || !Number.isFinite(tokenData.expires_in)) {
+  const expiresIn = tokenData.expires_in;
+  if (!tokenData.access_token || typeof expiresIn !== 'number' || !Number.isFinite(expiresIn)) {
     throw new Error('FCM authentication response was incomplete');
   }
   cachedAccessToken = tokenData.access_token;
-  accessTokenExpiresAt = Date.now() + Math.max(60, tokenData.expires_in - 60) * 1000;
+  accessTokenExpiresAt = Date.now() + Math.max(60, expiresIn - 60) * 1000;
   return cachedAccessToken;
 }
 

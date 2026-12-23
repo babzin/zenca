@@ -6,6 +6,7 @@ import path from "node:path";
 import { runChecks } from "./zenca-release-preflight.mjs";
 
 const functions = [
+  "register-device", "merge-anonymous-account", "send-private",
   "guardian-workflow", "guardian-admin", "alert-workflow", "broadcast-alert",
   "update-guardian-availability", "update-guardian-location",
   "process-notification-queue", "unregister-device", "update-device-location",

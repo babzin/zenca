@@ -124,6 +124,23 @@ begin
   from public.citizen_devices
   where user_id = p_user_id;
 
+  -- Preserve the fact that a security event occurred, but remove actor/subject
+  -- references and free-form metadata that could identify the erased account.
+  update public.audit_logs
+  set actor_user_id = null,
+      entity_id = null,
+      metadata = '{}'::jsonb
+  where actor_user_id = p_user_id
+     or entity_id = p_user_id
+     or entity_id in (select id from public.alerts where user_id = p_user_id)
+     or entity_id in (select id from public.chat_messages
+                      where sender_user_id = p_user_id
+                         or alert_id in (select id from public.alerts where user_id = p_user_id))
+     or entity_id in (select id from public.guardian_applications where user_id = p_user_id)
+     or entity_id in (select id from public.guardians where user_id = p_user_id)
+     or entity_id in (select id from public.trusted_contacts where user_id = p_user_id)
+     or entity_id in (select device_uuid from public.citizen_devices where user_id = p_user_id);
+
   delete from public.chat_messages
   where sender_user_id = p_user_id
      or alert_id in (select id from public.alerts where user_id = p_user_id);
@@ -139,7 +156,8 @@ begin
 
   delete from public.notification_deliveries
   where recipient_user_id = p_user_id
-     or device_token_id in (select id from public.device_tokens where user_id = p_user_id);
+     or device_token_id in (select id from public.device_tokens where user_id = p_user_id)
+     or alert_id in (select id from public.alerts where user_id = p_user_id);
 
   delete from public.error_logs
   where device_uuid = any(v_device_ids)
@@ -151,12 +169,6 @@ begin
   delete from public.device_tokens where user_id = p_user_id;
   delete from public.citizen_devices where user_id = p_user_id;
   get diagnostics v_deleted_devices = row_count;
-
-  update public.audit_logs
-  set actor_user_id = null,
-      entity_id = null,
-      metadata = '{}'::jsonb
-  where actor_user_id = p_user_id or entity_id = p_user_id;
 
   insert into public.audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
   values (null, 'account_personal_data_erased', 'privacy_request', null,

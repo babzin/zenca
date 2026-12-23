@@ -46,6 +46,7 @@ create index if not exists guardian_invites_expiry_idx
 
 alter table public.guardian_invites enable row level security;
 revoke all on public.guardian_invites from anon, authenticated;
+grant all on public.guardian_invites to service_role;
 
 -- Guardian applications can only be created through the atomic invite workflow.
 drop policy if exists guardian_applications_insert_own on public.guardian_applications;
@@ -186,6 +187,7 @@ set search_path = public, pg_temp
 as $$
 declare
   v_email text;
+  v_email_confirmed_at timestamptz;
   v_is_anonymous boolean;
   v_invite public.guardian_invites;
   v_application public.guardian_applications;
@@ -193,14 +195,14 @@ begin
   if auth.role() <> 'service_role' then
     raise exception 'Service role required' using errcode = '42501';
   end if;
-  if p_user_id is null or p_device_uuid is null or p_token_hash is null or p_token_hash !~ '^[0-9a-f]{64}
-    raise exception 'Invalid application request' using errcode = '22023';
+  if p_user_id is null or p_device_uuid is null or p_token_hash is null or p_token_hash !~ '^[0-9a-f]{64} 'Invalid application request' using errcode = '22023';
   end if;
 
-  select u.email, u.is_anonymous into v_email, v_is_anonymous
+  select u.email, u.email_confirmed_at, u.is_anonymous
+    into v_email, v_email_confirmed_at, v_is_anonymous
   from auth.users u where u.id = p_user_id;
-  if not found or v_is_anonymous is distinct from false then
-    raise exception 'A permanent account is required' using errcode = '42501';
+  if not found or v_is_anonymous is distinct from false or v_email_confirmed_at is null then
+    raise exception 'A permanent account with a confirmed email is required' using errcode = '42501';
   end if;
 
   if not exists (
@@ -294,7 +296,7 @@ begin
   if auth.role() <> 'service_role' then
     raise exception 'Service role required' using errcode = '42501';
   end if;
-  if p_decision is null or p_decision not in ('approved', 'rejected') then
+  if p_decision not in ('approved', 'rejected') then
     raise exception 'Decision must be approved or rejected' using errcode = '22023';
   end if;
   if p_reviewer_user_id is null then
@@ -328,8 +330,7 @@ begin
       end if;
 
       update public.guardians
-      set device_uuid = v_application.device_uuid,
-          full_name = v_application.full_name,
+      set full_name = v_application.full_name,
           phone = v_application.phone,
           email = v_application.email,
           certification = v_application.certification,
@@ -344,11 +345,6 @@ begin
           updated_at = now()
       where id = v_guardian.id
       returning id into v_guardian_id;
-
-      update public.guardian_alerts
-      set guardian_device_uuid = v_application.device_uuid,
-          updated_at = now()
-      where guardian_id = v_guardian.id;
     else
       insert into public.guardians (
         user_id, device_uuid, full_name, phone, email, certification,
@@ -447,7 +443,7 @@ begin
   if auth.role() <> 'service_role' then
     raise exception 'Service role required' using errcode = '42501';
   end if;
-  if p_new_status is null or p_new_status not in ('accepted', 'declined', 'en_route', 'arrived', 'completed') then
+  if p_new_status not in ('accepted', 'declined', 'en_route', 'arrived', 'completed') then
     raise exception 'Invalid guardian alert status' using errcode = '22023';
   end if;
 
@@ -592,6 +588,7 @@ begin
   update public.guardians
   set is_verified = false,
       is_available = false,
+      last_location = null,
       revoked_at = now(),
       revoked_by = p_reviewer_user_id,
       revocation_reason = nullif(btrim(coalesce(p_reason, '')), ''),

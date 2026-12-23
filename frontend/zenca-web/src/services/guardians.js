@@ -8,7 +8,6 @@ async function getCurrentUser() {
   return data.user;
 }
 
-/** Submit a guardian application after a server-validated invitation. */
 export const applyGuardianWithInvite = async (formData, inviteToken) => {
   const user = await getCurrentUser();
   if (user.is_anonymous === true) {
@@ -16,36 +15,25 @@ export const applyGuardianWithInvite = async (formData, inviteToken) => {
   }
 
   const device_uuid = await getDeviceUUID(user.id);
-  const { data: validation, error: validationError } = await supabase.functions.invoke(
-    'validate-invite',
-    { body: { token: inviteToken } }
-  );
-  if (validationError) throw validationError;
-  if (!validation?.valid) throw new Error(validation?.error || 'Invalid or expired invite token.');
-
-  const { data, error } = await supabase.from('guardian_applications').insert({
-    device_uuid,
-    full_name: formData.fullName,
-    phone: formData.phone,
-    email: formData.email || user.email,
-    certification: formData.certification || 'other',
-    certification_id: formData.certificationId || null,
-    insurance_provider: formData.insuranceProvider || null,
-    insurance_policy: formData.insurancePolicy || null,
-    ref1_name: formData.ref1Name || null,
-    ref1_phone: formData.ref1Phone || null,
-    ref2_name: formData.ref2Name || null,
-    ref2_phone: formData.ref2Phone || null,
-  }).select().single();
-  if (error) throw error;
-
-  const { error: markError } = await supabase.functions.invoke('mark-invite-used', {
-    body: { token: inviteToken, application_id: data.id },
+  const { data, error } = await supabase.functions.invoke('guardian-workflow', {
+    body: {
+      action: 'submit_application',
+      device_uuid,
+      token: inviteToken,
+      full_name: formData.fullName,
+      phone: formData.phone,
+      certification: formData.certification || 'other',
+      certification_id: formData.certificationId || null,
+      insurance_provider: formData.insuranceProvider || null,
+      insurance_policy: formData.insurancePolicy || null,
+      ref1_name: formData.ref1Name || null,
+      ref1_phone: formData.ref1Phone || null,
+      ref2_name: formData.ref2Name || null,
+      ref2_phone: formData.ref2Phone || null,
+    },
   });
-  if (markError) {
-    console.error('Guardian application was saved but invitation consumption failed:', markError.message);
-    throw new Error('Application saved, but the invitation could not be finalized. Contact support before submitting again.');
-  }
+  if (error) throw error;
+  if (!data?.success) throw new Error(data?.error || 'Could not submit the application.');
   return data;
 };
 
@@ -63,7 +51,7 @@ export const getGuardianProfile = async () => {
 
 export const isVerifiedGuardian = async () => {
   const profile = await getGuardianProfile();
-  return profile?.is_verified === true;
+  return profile?.is_verified === true && !profile?.revoked_at;
 };
 
 /** Availability changes are server-authorized; clients cannot update guardian rows. */
@@ -90,21 +78,35 @@ export const getGuardianAlerts = async (status = null) => {
   return data || [];
 };
 
-export const acceptGuardianAlert = async (guardianAlertId) => {
-  const { data, error } = await supabase.functions.invoke('accept-guardian', {
-    body: { guardian_alert_id: guardianAlertId },
+async function runGuardianWorkflow(action, guardianAlertId, status = null) {
+  if (!guardianAlertId) throw new Error('Guardian assignment is required.');
+  const { data, error } = await supabase.functions.invoke('guardian-workflow', {
+    body: {
+      action,
+      guardian_alert_id: guardianAlertId,
+      ...(status ? { status } : {}),
+    },
   });
   if (error) throw error;
-  if (!data?.success && !data?.alert_id) throw new Error(data?.error || 'Failed to accept alert.');
+  if (!data?.success) throw new Error(data?.error || 'Guardian action failed.');
   return data;
-};
+}
 
-export const updateGuardianStatus = async (guardianAlertId, status) => {
-  const { data, error } = await supabase.functions.invoke('update-guardian-status', {
-    body: { guardian_alert_id: guardianAlertId, status },
+export const acceptGuardianAlert = (guardianAlertId) =>
+  runGuardianWorkflow('accept_alert', guardianAlertId);
+
+export const declineGuardianAlert = (guardianAlertId) =>
+  runGuardianWorkflow('decline_alert', guardianAlertId);
+
+export const updateGuardianStatus = (guardianAlertId, status) =>
+  runGuardianWorkflow('update_alert_status', guardianAlertId, status);
+
+export const withdrawGuardianApplication = async (applicationId) => {
+  const { data, error } = await supabase.functions.invoke('guardian-workflow', {
+    body: { action: 'withdraw_application', application_id: applicationId },
   });
   if (error) throw error;
-  if (!data?.success) throw new Error(data?.error || 'Failed to update status.');
+  if (!data?.success) throw new Error(data?.error || 'Could not withdraw application.');
   return data;
 };
 
@@ -119,7 +121,8 @@ export const getGuardianStats = async () => {
   const total = data.length;
   const accepted = data.filter((a) => ['accepted', 'en_route', 'arrived', 'completed'].includes(a.status)).length;
   const completed = data.filter((a) => a.status === 'completed').length;
-  const successRate = total > 0 ? (completed / total) * 100 : 0;
+  const declined = data.filter((a) => a.status === 'declined').length;
+  const successRate = accepted > 0 ? (completed / accepted) * 100 : 0;
 
   const acceptedAlerts = data.filter((a) => a.accepted_at);
   const avgResponseTime = acceptedAlerts.length > 0
@@ -135,6 +138,7 @@ export const getGuardianStats = async () => {
     total,
     accepted,
     completed,
+    declined,
     successRate: Math.round(successRate * 10) / 10,
     avgResponseTime: Math.round(avgResponseTime * 10) / 10,
     avgArrivalTime: Math.round(avgArrivalTime * 10) / 10,

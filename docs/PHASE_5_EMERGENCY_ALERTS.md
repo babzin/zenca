@@ -1,6 +1,6 @@
 # Zenca Phase 5 — Emergency Alert System
 
-**Status:** Implementation prepared on `feat/phase-5-emergency-alert-system-v2`; awaiting CI and merge review.  
+**Status:** CI-verified on `feat/phase-5-emergency-alert-system-v2`; [all GitHub Actions jobs passed](https://github.com/babzin/zenca/actions/runs/51390598105). [PR #12](https://github.com/babzin/zenca/pull/12) is ready for merge.  
 **Scope:** Server-authoritative emergency alert creation, duplicate/abuse controls, lifecycle transitions, geospatial guardian matching, opt-in guardian location freshness, and secure alert broadcast authorization.
 
 ## 1. Alert creation and identity
@@ -79,9 +79,9 @@ The endpoint is currently restricted to active platform administrators, performs
 
 The branch adds:
 - `20261223030000_emergency_alert_workflows.sql`
-- `emergency_alerts.test.sql` with 43 pgTAP assertions.
+- `emergency_alerts.test.sql` with 43 pgTAP assertions; the full database suite passed all 149 assertions across four test files.
 - `alert-workflow` and `update-guardian-location` Edge Functions.
 - Hardened `broadcast-alert` and `update-guardian-availability` functions.
 - Frontend alert/guardian workflow updates and CI type-check coverage.
 
-CI must verify the complete ordered migration chain, database tests, frontend build and Deno type-checks before merge. No live Supabase project, FCM service account, production secret or external delivery provider has been accessed or changed. Push delivery remains a Phase 6 integration, and photo/audio evidence storage remains unimplemented.
+CI verified the complete ordered migration chain, all 149 database assertions, the frontend production build and Deno type-checks in run 51390598105. No live Supabase project, FCM service account, production secret or external delivery provider has been accessed or changed. Push delivery remains a Phase 6 integration, and photo/audio evidence storage remains unimplemented.

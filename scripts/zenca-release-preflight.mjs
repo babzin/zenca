@@ -31,7 +31,7 @@ export async function runChecks(root) {
   check(Boolean(config), `Missing ${configPath}`);
 
   for (const name of REQUIRED_FUNCTIONS) {
-    const section = new RegExp(`\\[functions\\.${name.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\$&")}\\]\\s*\\n([\\s\\S]*?)(?=\\n\\[|$)`);
+    const section = new RegExp(`\\[functions\\.${name}\\]\\s*\\n([\\s\\S]*?)(?=\\n\\[|$)`);
     const match = config.match(section);
     check(Boolean(match), `Missing Supabase function config: ${name}`);
     if (!match) continue;

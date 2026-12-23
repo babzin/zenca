@@ -50,3 +50,6 @@ verify_jwt = true
 
 [functions.guardian-admin]
 verify_jwt = true
+
+[functions.alert-workflow]
+verify_jwt = true

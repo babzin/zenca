@@ -36,7 +36,6 @@ export const applyGuardianWithInvite = async (formData, inviteToken) => {
     ref1_phone: formData.ref1Phone || null,
     ref2_name: formData.ref2Name || null,
     ref2_phone: formData.ref2Phone || null,
-    status: 'pending',
   }).select().single();
   if (error) throw error;
 

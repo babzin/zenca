@@ -139,11 +139,14 @@ serve(async (req: Request) => {
       if (tokenError) {
         console.error('Push token registration failed:', tokenError.code);
         return json({
-          error: tokenError.code === '23505'
+          success: true,
+          device_uuid,
+          device_registered: true,
+          token_registered: false,
+          push_error: tokenError.code === '23505'
             ? 'This push token is already registered to another device'
             : 'Could not register push notifications',
-          device_registered: true,
-        }, tokenError.code === '23505' ? 409 : 500);
+        });
       }
       tokenRegistered = true;
     } else if (location) {
@@ -153,7 +156,7 @@ serve(async (req: Request) => {
         .eq('user_id', userId);
       if (locationError) {
         console.error('Device location update failed:', locationError.code);
-        return json({ error: 'Could not update device location', device_registered: true }, 500);
+        return json({ success: true, device_uuid, device_registered: true, token_registered: false, location_error: 'Could not update device location' });
       }
     }
 

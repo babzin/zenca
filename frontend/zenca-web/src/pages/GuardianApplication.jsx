@@ -1,68 +1,102 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { supabase } from '../services/supabase';
-import { getDeviceUUID } from '../services/device';
 import { useAuth } from '../hooks/useAuth';
+import {
+  applyGuardianWithInvite,
+  getMyGuardianApplication,
+  withdrawGuardianApplication,
+} from '../services/guardians';
 import { showToast } from '../utils/toast';
 import ZencaLoader from '../components/ZencaLoader';
+
+const initialForm = {
+  fullName: '',
+  phone: '',
+  certification: 'first_aid',
+  certificationId: '',
+  insuranceProvider: '',
+  insurancePolicy: '',
+  ref1Name: '',
+  ref1Phone: '',
+  ref2Name: '',
+  ref2Phone: '',
+};
 
 export default function GuardianApplication() {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const [form, setForm] = useState({
-    fullName: '',
-    phone: '',
-    email: '',
-    certification: 'first_aid',
-    certificationId: '',
-    insuranceProvider: '',
-    insurancePolicy: '',
-    ref1Name: '',
-    ref1Phone: '',
-    ref2Name: '',
-    ref2Phone: '',
-  });
-  const [loading, setLoading] = useState(false);
+  const [form, setForm] = useState(initialForm);
+  const [inviteToken, setInviteToken] = useState('');
+  const [application, setApplication] = useState(null);
+  const [pageLoading, setPageLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
 
-  const handleChange = (e) => {
-    setForm((current) => ({ ...current, [e.target.name]: e.target.value }));
+  useEffect(() => {
+    let active = true;
+    const loadApplication = async () => {
+      if (!user?.id || user.is_anonymous === true) {
+        setPageLoading(false);
+        return;
+      }
+      try {
+        const current = await getMyGuardianApplication();
+        if (active) setApplication(current);
+      } catch (error) {
+        if (active) showToast.error(error.message || 'Could not load your application status.');
+      } finally {
+        if (active) setPageLoading(false);
+      }
+    };
+    loadApplication();
+    return () => { active = false; };
+  }, [user?.id, user?.is_anonymous]);
+
+  const handleChange = (event) => {
+    setForm((current) => ({ ...current, [event.target.name]: event.target.value }));
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const handleSubmit = async (event) => {
+    event.preventDefault();
     if (!user || user.is_anonymous === true) {
       showToast.error('Secure your guest account before applying.');
       return;
     }
+    if (!inviteToken.trim()) {
+      showToast.error('Enter a valid guardian invitation token.');
+      return;
+    }
 
-    setLoading(true);
+    setSubmitting(true);
     try {
-      const device_uuid = await getDeviceUUID(user.id);
-      const { error } = await supabase.from('guardian_applications').insert({
-        device_uuid,
-        full_name: form.fullName.trim(),
-        phone: form.phone.trim(),
-        email: form.email.trim() || user.email || null,
-        certification: form.certification,
-        certification_id: form.certificationId.trim() || null,
-        insurance_provider: form.insuranceProvider.trim() || null,
-        insurance_policy: form.insurancePolicy.trim() || null,
-        ref1_name: form.ref1Name.trim() || null,
-        ref1_phone: form.ref1Phone.trim() || null,
-        ref2_name: form.ref2Name.trim() || null,
-        ref2_phone: form.ref2Phone.trim() || null,
-      });
-      if (error) throw error;
-      showToast.success('Application submitted.');
-      navigate('/citizen');
-    } catch (err) {
-      showToast.error(err.message || 'Could not submit the application.');
+      await applyGuardianWithInvite(form, inviteToken.trim());
+      showToast.success('Application submitted. It is now awaiting administrator review.');
+      const current = await getMyGuardianApplication();
+      setApplication(current);
+      setInviteToken('');
+      setForm(initialForm);
+    } catch (error) {
+      showToast.error(error.message || 'Could not submit the application.');
     } finally {
-      setLoading(false);
+      setSubmitting(false);
     }
   };
 
-  if (loading) return <ZencaLoader size="lg" />;
+  const handleWithdraw = async () => {
+    if (!application?.id || !window.confirm('Withdraw this pending application?')) return;
+    setWithdrawing(true);
+    try {
+      await withdrawGuardianApplication(application.id);
+      setApplication((current) => current ? { ...current, status: 'withdrawn' } : current);
+      showToast.success('Application withdrawn.');
+    } catch (error) {
+      showToast.error(error.message || 'Could not withdraw the application.');
+    } finally {
+      setWithdrawing(false);
+    }
+  };
+
+  if (pageLoading) return <ZencaLoader size="lg" />;
 
   if (!user || user.is_anonymous === true) {
     return (
@@ -78,65 +112,98 @@ export default function GuardianApplication() {
     );
   }
 
+  if (application?.status === 'approved') {
+    return (
+      <div className="max-w-2xl mx-auto rounded-lg bg-white dark:bg-gray-800 p-6 shadow">
+        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Guardian application approved</h1>
+        <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">Your guardian profile is active. You can open your dashboard to manage availability and assigned alerts.</p>
+        <Link to="/guardian" className="mt-4 inline-flex rounded-md bg-primary px-4 py-2 text-white font-medium">Open Guardian Dashboard</Link>
+      </div>
+    );
+  }
+
+  if (application?.status === 'pending') {
+    return (
+      <div className="max-w-2xl mx-auto rounded-lg bg-white dark:bg-gray-800 p-6 shadow">
+        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Application under review</h1>
+        <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">Submitted {new Date(application.created_at).toLocaleString()}.</p>
+        <p className="mt-3 text-sm text-amber-700 dark:text-amber-300">Your application is pending administrator review. You cannot submit another application while this one is pending.</p>
+        <button type="button" disabled={withdrawing} onClick={handleWithdraw} className="mt-4 rounded-md border border-red-300 px-4 py-2 text-sm font-medium text-red-700 disabled:opacity-50">
+          {withdrawing ? 'Withdrawing...' : 'Withdraw application'}
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div className="max-w-2xl mx-auto">
       <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Apply to be a Guardian</h1>
       <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">
-        Provide the information needed for an initial application. Do not enter national identity numbers here; identity verification will use a separate protected process if required.
+        A valid invitation is required. Your application will be reviewed before guardian access is granted. Any identity verification required for approval must be handled through an approved, protected process.
       </p>
-      <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+      {application?.status === 'rejected' && (
+        <div className="mt-3 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:bg-red-950 dark:text-red-200">
+          Your previous application was not approved. You may submit a new application with a new invitation.
+          {application.review_notes && <p className="mt-2">Review note: {application.review_notes}</p>}
+        </div>
+      )}
+      {application?.status === 'withdrawn' && (
+        <p className="mt-3 text-sm text-gray-600 dark:text-gray-300">Your previous application was withdrawn. You may submit a new application with a new invitation.</p>
+      )}
+
+      <form onSubmit={handleSubmit} className="mt-4 space-y-4 bg-white dark:bg-gray-800 p-5 rounded-lg shadow">
         <div>
-          <label htmlFor="fullName" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Full Name *</label>
-          <input id="fullName" type="text" name="fullName" required maxLength={160} autoComplete="name" className="mt-1 block w-full border border-gray-300 dark:border-gray-600 rounded-md p-2 dark:bg-gray-700 dark:text-white" value={form.fullName} onChange={handleChange} />
+          <label htmlFor="inviteToken" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Invitation token *</label>
+          <input id="inviteToken" type="text" autoComplete="off" required maxLength={256} value={inviteToken} onChange={(event) => setInviteToken(event.target.value)} className="mt-1 block w-full border border-gray-300 dark:border-gray-600 rounded-md p-2 font-mono dark:bg-gray-700 dark:text-white" />
+        </div>
+        <div>
+          <label htmlFor="fullName" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Full name *</label>
+          <input id="fullName" type="text" name="fullName" required maxLength={160} autoComplete="name" value={form.fullName} onChange={handleChange} className="mt-1 block w-full border border-gray-300 dark:border-gray-600 rounded-md p-2 dark:bg-gray-700 dark:text-white" />
         </div>
         <div>
           <label htmlFor="phone" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Phone *</label>
-          <input id="phone" type="tel" name="phone" required maxLength={32} autoComplete="tel" className="mt-1 block w-full border border-gray-300 dark:border-gray-600 rounded-md p-2 dark:bg-gray-700 dark:text-white" value={form.phone} onChange={handleChange} />
+          <input id="phone" type="tel" name="phone" required maxLength={32} autoComplete="tel" value={form.phone} onChange={handleChange} className="mt-1 block w-full border border-gray-300 dark:border-gray-600 rounded-md p-2 dark:bg-gray-700 dark:text-white" />
         </div>
         <div>
-          <label htmlFor="email" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Email</label>
-          <input id="email" type="email" name="email" maxLength={254} autoComplete="email" className="mt-1 block w-full border border-gray-300 dark:border-gray-600 rounded-md p-2 dark:bg-gray-700 dark:text-white" value={form.email} onChange={handleChange} />
-        </div>
-        <div>
-          <label htmlFor="certification" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Certification</label>
-          <select id="certification" name="certification" className="mt-1 block w-full border border-gray-300 dark:border-gray-600 rounded-md p-2 dark:bg-gray-700 dark:text-white" value={form.certification} onChange={handleChange}>
-            <option value="first_aid">First Aid</option>
-            <option value="off_duty_medic">Off-duty Medic</option>
+          <label htmlFor="certification" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Certification type</label>
+          <select id="certification" name="certification" value={form.certification} onChange={handleChange} className="mt-1 block w-full border border-gray-300 dark:border-gray-600 rounded-md p-2 dark:bg-gray-700 dark:text-white">
+            <option value="first_aid">First aid</option>
+            <option value="off_duty_medic">Off-duty medic</option>
             <option value="police">Police</option>
             <option value="security">Security</option>
             <option value="other">Other</option>
           </select>
         </div>
         <div>
-          <label htmlFor="certificationId" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Certification ID</label>
-          <input id="certificationId" type="text" name="certificationId" maxLength={120} className="mt-1 block w-full border border-gray-300 dark:border-gray-600 rounded-md p-2 dark:bg-gray-700 dark:text-white" value={form.certificationId} onChange={handleChange} />
+          <label htmlFor="certificationId" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Certification reference</label>
+          <input id="certificationId" type="text" name="certificationId" maxLength={120} value={form.certificationId} onChange={handleChange} className="mt-1 block w-full border border-gray-300 dark:border-gray-600 rounded-md p-2 dark:bg-gray-700 dark:text-white" />
         </div>
         <div>
-          <label htmlFor="insuranceProvider" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Insurance Provider</label>
-          <input id="insuranceProvider" type="text" name="insuranceProvider" maxLength={160} className="mt-1 block w-full border border-gray-300 dark:border-gray-600 rounded-md p-2 dark:bg-gray-700 dark:text-white" value={form.insuranceProvider} onChange={handleChange} />
+          <label htmlFor="insuranceProvider" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Insurance provider (optional)</label>
+          <input id="insuranceProvider" type="text" name="insuranceProvider" maxLength={160} value={form.insuranceProvider} onChange={handleChange} className="mt-1 block w-full border border-gray-300 dark:border-gray-600 rounded-md p-2 dark:bg-gray-700 dark:text-white" />
         </div>
         <div>
-          <label htmlFor="insurancePolicy" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Insurance Policy Number</label>
-          <input id="insurancePolicy" type="text" name="insurancePolicy" maxLength={120} className="mt-1 block w-full border border-gray-300 dark:border-gray-600 rounded-md p-2 dark:bg-gray-700 dark:text-white" value={form.insurancePolicy} onChange={handleChange} />
+          <label htmlFor="insurancePolicy" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Insurance policy reference (optional)</label>
+          <input id="insurancePolicy" type="text" name="insurancePolicy" maxLength={120} value={form.insurancePolicy} onChange={handleChange} className="mt-1 block w-full border border-gray-300 dark:border-gray-600 rounded-md p-2 dark:bg-gray-700 dark:text-white" />
         </div>
         <div>
-          <label htmlFor="ref1Name" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Reference 1 Name</label>
-          <input id="ref1Name" type="text" name="ref1Name" maxLength={160} className="mt-1 block w-full border border-gray-300 dark:border-gray-600 rounded-md p-2 dark:bg-gray-700 dark:text-white" value={form.ref1Name} onChange={handleChange} />
+          <label htmlFor="ref1Name" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Reference 1 name</label>
+          <input id="ref1Name" type="text" name="ref1Name" maxLength={160} value={form.ref1Name} onChange={handleChange} className="mt-1 block w-full border border-gray-300 dark:border-gray-600 rounded-md p-2 dark:bg-gray-700 dark:text-white" />
         </div>
         <div>
-          <label htmlFor="ref1Phone" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Reference 1 Phone</label>
-          <input id="ref1Phone" type="tel" name="ref1Phone" maxLength={32} className="mt-1 block w-full border border-gray-300 dark:border-gray-600 rounded-md p-2 dark:bg-gray-700 dark:text-white" value={form.ref1Phone} onChange={handleChange} />
+          <label htmlFor="ref1Phone" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Reference 1 phone</label>
+          <input id="ref1Phone" type="tel" name="ref1Phone" maxLength={32} value={form.ref1Phone} onChange={handleChange} className="mt-1 block w-full border border-gray-300 dark:border-gray-600 rounded-md p-2 dark:bg-gray-700 dark:text-white" />
         </div>
         <div>
-          <label htmlFor="ref2Name" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Reference 2 Name</label>
-          <input id="ref2Name" type="text" name="ref2Name" maxLength={160} className="mt-1 block w-full border border-gray-300 dark:border-gray-600 rounded-md p-2 dark:bg-gray-700 dark:text-white" value={form.ref2Name} onChange={handleChange} />
+          <label htmlFor="ref2Name" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Reference 2 name</label>
+          <input id="ref2Name" type="text" name="ref2Name" maxLength={160} value={form.ref2Name} onChange={handleChange} className="mt-1 block w-full border border-gray-300 dark:border-gray-600 rounded-md p-2 dark:bg-gray-700 dark:text-white" />
         </div>
         <div>
-          <label htmlFor="ref2Phone" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Reference 2 Phone</label>
-          <input id="ref2Phone" type="tel" name="ref2Phone" maxLength={32} className="mt-1 block w-full border border-gray-300 dark:border-gray-600 rounded-md p-2 dark:bg-gray-700 dark:text-white" value={form.ref2Phone} onChange={handleChange} />
+          <label htmlFor="ref2Phone" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Reference 2 phone</label>
+          <input id="ref2Phone" type="tel" name="ref2Phone" maxLength={32} value={form.ref2Phone} onChange={handleChange} className="mt-1 block w-full border border-gray-300 dark:border-gray-600 rounded-md p-2 dark:bg-gray-700 dark:text-white" />
         </div>
-        <button type="submit" className="w-full bg-primary hover:bg-red-700 text-white font-bold py-2 px-4 rounded-md">
-          Submit Application
+        <button type="submit" disabled={submitting} className="w-full bg-primary hover:bg-red-700 text-white font-bold py-2 px-4 rounded-md disabled:opacity-50">
+          {submitting ? 'Submitting...' : 'Submit application'}
         </button>
       </form>
     </div>

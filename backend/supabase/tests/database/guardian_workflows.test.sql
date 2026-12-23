@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(39);
+select plan(38);
 
 select ok(not has_table_privilege('authenticated', 'public.guardian_invites', 'SELECT'),
   'authenticated clients cannot read invitation hashes or metadata');

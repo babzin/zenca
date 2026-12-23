@@ -44,3 +44,9 @@ enable_signup = true
 enabled = true
 double_confirm_changes = true
 enable_confirmations = false
+
+[functions.guardian-workflow]
+verify_jwt = true
+
+[functions.guardian-admin]
+verify_jwt = true

@@ -52,7 +52,7 @@ serve(async (req: Request) => {
     });
     const { data: guardian, error: guardianError } = await admin
       .from('guardians')
-      .select('id, is_verified')
+      .select('id, is_verified, revoked_at')
       .eq('user_id', authData.user.id)
       .maybeSingle();
 
@@ -60,21 +60,25 @@ serve(async (req: Request) => {
       console.error('Guardian lookup failed:', guardianError.code);
       return json({ error: 'Could not verify guardian profile' }, 500);
     }
-    if (!guardian || guardian.is_verified !== true) {
+    if (!guardian || guardian.is_verified !== true || guardian.revoked_at) {
       return json({ error: 'A verified guardian profile is required' }, 403);
     }
 
-    const { error: updateError } = await admin
+    const { data: updatedGuardian, error: updateError } = await admin
       .from('guardians')
       .update({ is_available: body.is_available, last_active: new Date().toISOString() })
       .eq('id', guardian.id)
       .eq('user_id', authData.user.id)
-      .eq('is_verified', true);
+      .eq('is_verified', true)
+      .is('revoked_at', null)
+      .select('id')
+      .maybeSingle();
 
     if (updateError) {
       console.error('Guardian availability update failed:', updateError.code);
       return json({ error: 'Could not update availability' }, 500);
     }
+    if (!updatedGuardian) return json({ error: 'Guardian access changed. Refresh your profile and try again.' }, 409);
 
     return json({ success: true, is_available: body.is_available });
   } catch (error) {

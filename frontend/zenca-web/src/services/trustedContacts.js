@@ -1,81 +1,62 @@
 import { supabase } from './supabase';
 import { getDeviceUUID } from './device';
 
-async function getCurrentUserId() {
+async function getCurrentUser() {
   const { data, error } = await supabase.auth.getUser();
   if (error) throw error;
   if (!data.user?.id) throw new Error('Authentication required.');
-  return data.user.id;
+  return data.user;
 }
 
 export const getTrustedContacts = async () => {
-  try {
-    const userId = await getCurrentUserId();
-    const { data, error } = await supabase
-      .from('trusted_contacts')
-      .select('*')
-      .eq('user_id', userId)
-      .order('is_primary', { ascending: false });
-    if (error) throw error;
-    return data || [];
-  } catch (err) {
-    console.error('Failed to fetch trusted contacts:', err);
-    return [];
-  }
+  const user = await getCurrentUser();
+  const { data, error } = await supabase
+    .from('trusted_contacts')
+    .select('id, name, phone, relationship, is_primary, created_at, updated_at')
+    .eq('user_id', user.id)
+    .order('is_primary', { ascending: false })
+    .order('created_at', { ascending: true });
+  if (error) throw error;
+  return data || [];
 };
 
 export const addTrustedContact = async (name, phone, relationship, isPrimary = false) => {
-  try {
-    const device_uuid = await getDeviceUUID();
-    const { data, error } = await supabase
-      .from('trusted_contacts')
-      .insert({
-        device_uuid,
-        name: name.trim(),
-        phone: phone.trim(),
-        relationship,
-        is_primary: isPrimary,
-      })
-      .select()
-      .single();
-    if (error) throw error;
-    return data;
-  } catch (err) {
-    console.error('Failed to add trusted contact:', err);
-    throw new Error(err.message || 'Could not add contact.');
-  }
+  const user = await getCurrentUser();
+  const deviceUuid = await getDeviceUUID(user.id);
+  const { data, error } = await supabase.rpc('save_trusted_contact', {
+    p_contact_id: null,
+    p_device_uuid: deviceUuid,
+    p_name: name.trim(),
+    p_phone: phone.trim(),
+    p_relationship: relationship?.trim() || null,
+    p_is_primary: Boolean(isPrimary),
+  });
+  if (error) throw error;
+  return data;
 };
 
-export const updateTrustedContact = async (id, name, phone, relationship, isPrimary) => {
-  try {
-    const userId = await getCurrentUserId();
-    const { data, error } = await supabase
-      .from('trusted_contacts')
-      .update({ name: name.trim(), phone: phone.trim(), relationship, is_primary: isPrimary })
-      .eq('id', id)
-      .eq('user_id', userId)
-      .select()
-      .single();
-    if (error) throw error;
-    return data;
-  } catch (err) {
-    console.error('Failed to update trusted contact:', err);
-    throw new Error(err.message || 'Could not update contact.');
-  }
+export const updateTrustedContact = async (id, name, phone, relationship, isPrimary = false) => {
+  const user = await getCurrentUser();
+  const deviceUuid = await getDeviceUUID(user.id);
+  const { data, error } = await supabase.rpc('save_trusted_contact', {
+    p_contact_id: id,
+    p_device_uuid: deviceUuid,
+    p_name: name.trim(),
+    p_phone: phone.trim(),
+    p_relationship: relationship?.trim() || null,
+    p_is_primary: Boolean(isPrimary),
+  });
+  if (error) throw error;
+  return data;
 };
 
 export const deleteTrustedContact = async (id) => {
-  try {
-    const userId = await getCurrentUserId();
-    const { error } = await supabase
-      .from('trusted_contacts')
-      .delete()
-      .eq('id', id)
-      .eq('user_id', userId);
-    if (error) throw error;
-    return true;
-  } catch (err) {
-    console.error('Failed to delete trusted contact:', err);
-    throw new Error(err.message || 'Could not delete contact.');
-  }
+  const user = await getCurrentUser();
+  const { error } = await supabase
+    .from('trusted_contacts')
+    .delete()
+    .eq('id', id)
+    .eq('user_id', user.id);
+  if (error) throw error;
+  return true;
 };

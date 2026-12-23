@@ -43,7 +43,7 @@ export const RoleProvider = ({ children }) => {
 
       const [guardianResult, staffResult] = await Promise.all([
         supabase.from('guardians')
-          .select('is_verified')
+          .select('is_verified, revoked_at')
           .eq('user_id', user.id)
           .maybeSingle(),
         supabase.from('staff_members')
@@ -54,7 +54,7 @@ export const RoleProvider = ({ children }) => {
 
       if (guardianResult.error && guardianResult.error.code !== 'PGRST116') {
         console.warn('Guardian role lookup failed:', guardianResult.error.message);
-      } else if (guardianResult.data?.is_verified === true) {
+      } else if (guardianResult.data?.is_verified === true && !guardianResult.data?.revoked_at) {
         roles.push('guardian');
       }
 

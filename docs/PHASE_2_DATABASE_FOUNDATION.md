@@ -51,8 +51,8 @@ The migration is in `backend/supabase/migrations/20261223000000_initial_secure_s
 From the Supabase project directory, apply migrations using the Supabase CLI against a disposable/non-production project first:
 
 ```sh
-supabase db reset
-supabase test db
+supabase --workdir backend db reset
+supabase --workdir backend test db
 ```
 
 The migration assumes Supabase Auth is enabled and PostGIS is available (the migration enables it in the `extensions` schema). Review extension availability and run the test suite on a disposable project before applying to production.

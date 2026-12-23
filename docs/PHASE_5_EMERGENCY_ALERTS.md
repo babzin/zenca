@@ -57,7 +57,7 @@ The function returns assignment counts only; it does not expose guardian contact
 
 A guardian must explicitly switch availability on and grant GPS permission. Going available requires a current GPS fix. While available, the dashboard refreshes the location while the page is active.
 
-Location updates are accepted only for the authenticated, verified and currently available guardian. When a guardian goes offline, the database clears the last-known location and its freshness timestamp. Matching ignores stale locations. The tracker continues to expose responder location only to authorized alert participants while an assignment is accepted, en route or arrived.
+Location updates are accepted only for the authenticated, verified and currently available guardian. When a guardian goes offline, the database clears the last-known location and its freshness timestamp. Matching ignores stale locations. The tracker exposes responder location only to authorized alert participants while an assignment is accepted, en route or arrived, and only when that location was refreshed within the last five minutes.
 
 The guardian dashboard explains this location use before the availability controls.
 

@@ -79,6 +79,13 @@ serve(async (req: Request) => {
     const admin = createClient(supabaseUrl, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
+    const { data: rateLimit, error: rateLimitError } = await admin.rpc('consume_rate_limit', {
+      p_user_id: userId, p_action: 'device_register', p_limit: 10, p_window_seconds: 3600,
+    });
+    if (rateLimitError) return json({ error: 'Device registration is temporarily unavailable' }, 503);
+    if (rateLimit?.allowed !== true) {
+      return json({ error: 'Too many device registration attempts. Try again later.', retry_after: rateLimit.retry_after }, 429);
+    }
 
     const { data: existing, error: lookupError } = await admin
       .from('citizen_devices')

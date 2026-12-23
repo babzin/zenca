@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(17);
+select plan(18);
 
 select ok(has_function_privilege('service_role',
   'public.merge_anonymous_account(uuid,uuid)', 'EXECUTE'),
@@ -90,6 +90,13 @@ select ok((
     '00000000-0000-4000-8000-000000000102'
   )->>'already_merged'
 )::boolean, 'repeated transfer requests are idempotent');
+
+select throws_ok(
+  'select public.merge_anonymous_account(''00000000-0000-4000-8000-000000000101'', ''00000000-0000-4000-8000-000000000103'')',
+  '42501',
+  null,
+  'a guest identity cannot be transferred to a second destination account'
+);
 
 reset role;
 

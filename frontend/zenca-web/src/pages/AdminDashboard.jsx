@@ -33,6 +33,7 @@ export default function AdminDashboard() {
   const [verificationMethod, setVerificationMethod] = useState('approved_provider');
   const [verificationReference, setVerificationReference] = useState('');
   const [issuedTokens, setIssuedTokens] = useState([]);
+  const [selectedApplication, setSelectedApplication] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -148,6 +149,7 @@ export default function AdminDashboard() {
         review_notes: reviewNotes,
       });
       await Promise.all([refreshApplications(), refreshGuardians()]);
+      setSelectedApplication(null);
       showToast.success(decision === 'approved' ? 'Guardian application approved.' : 'Guardian application rejected.');
     } catch (error) {
       showToast.error(error.message || 'Could not review application.');
@@ -270,6 +272,34 @@ export default function AdminDashboard() {
                   Export CSV
                 </button>
               </div>
+              {selectedApplication && (
+                <div className="mb-4 rounded-lg bg-white dark:bg-gray-800 p-4 shadow">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <h3 className="text-lg font-semibold text-gray-900 dark:text-white">{selectedApplication.full_name}</h3>
+                      <p className="text-sm text-gray-500 dark:text-gray-400">{selectedApplication.email || 'No email'} · {selectedApplication.phone}</p>
+                    </div>
+                    <button type="button" onClick={() => setSelectedApplication(null)} className="text-sm text-gray-500 hover:underline">Close</button>
+                  </div>
+                  <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                    <div><span className="font-semibold">Certification:</span> {selectedApplication.certification || 'Other'}</div>
+                    <div><span className="font-semibold">Certification reference:</span> {selectedApplication.certification_id || 'Not supplied'}</div>
+                    <div><span className="font-semibold">Insurance provider:</span> {selectedApplication.insurance_provider || 'Not supplied'}</div>
+                    <div><span className="font-semibold">Insurance policy reference:</span> {selectedApplication.insurance_policy || 'Not supplied'}</div>
+                    <div><span className="font-semibold">Reference 1:</span> {selectedApplication.ref1_name || 'Not supplied'} {selectedApplication.ref1_phone || ''}</div>
+                    <div><span className="font-semibold">Reference 2:</span> {selectedApplication.ref2_name || 'Not supplied'} {selectedApplication.ref2_phone || ''}</div>
+                    <div><span className="font-semibold">Submitted:</span> {new Date(selectedApplication.created_at).toLocaleString()}</div>
+                    <div><span className="font-semibold">Status:</span> {selectedApplication.status}</div>
+                  </div>
+                  {selectedApplication.review_notes && <p className="mt-3 text-sm text-gray-600 dark:text-gray-300">Review note: {selectedApplication.review_notes}</p>}
+                  {selectedApplication.status === 'pending' && (
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      <button type="button" disabled={actionLoading} onClick={() => reviewApplication(selectedApplication.id, 'approved')} className="bg-green-600 hover:bg-green-700 text-white px-3 py-2 rounded-md text-sm disabled:opacity-50">Approve after verification</button>
+                      <button type="button" disabled={actionLoading} onClick={() => reviewApplication(selectedApplication.id, 'rejected')} className="bg-red-600 hover:bg-red-700 text-white px-3 py-2 rounded-md text-sm disabled:opacity-50">Reject</button>
+                    </div>
+                  )}
+                </div>
+              )}
               <div className="overflow-x-auto bg-white dark:bg-gray-800 rounded-lg shadow">
                 <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
                   <thead><tr>
@@ -291,12 +321,7 @@ export default function AdminDashboard() {
                           </span>
                         </td>
                         <td className="px-4 py-2 text-sm">
-                          {application.status === 'pending' && (
-                            <div className="flex gap-2">
-                              <button type="button" disabled={actionLoading} onClick={() => reviewApplication(application.id, 'approved')} className="bg-green-600 hover:bg-green-700 text-white px-2 py-1 rounded-md text-xs disabled:opacity-50">Approve</button>
-                              <button type="button" disabled={actionLoading} onClick={() => reviewApplication(application.id, 'rejected')} className="bg-red-600 hover:bg-red-700 text-white px-2 py-1 rounded-md text-xs disabled:opacity-50">Reject</button>
-                            </div>
-                          )}
+                          <button type="button" onClick={() => setSelectedApplication(application)} className="text-blue-600 hover:underline">Review details</button>
                         </td>
                       </tr>
                     ))}

@@ -120,8 +120,8 @@ select public.create_emergency_alert(
   '00000000-0000-4000-8000-000000000021',
   'Owner-only test alert',
   'other',
-  6.7000,
-  3.5000,
+  6.5244,
+  3.3792,
   'high'
 );
 

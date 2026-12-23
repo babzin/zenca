@@ -192,7 +192,7 @@ where a.client_request_id = '00000000-0000-4000-8000-000000000922'
 
 select throws_ok(
   $query$select public.erase_user_personal_data('00000000-0000-4000-8000-000000000901')$query$,
-  'P0001', 'Complete or have an administrator revoke active guardian assignments before account erasure',
+  'P0001', 'Complete or revoke active guardian assignments before account erasure',
   'active guardian assignments block account erasure'
 );
 

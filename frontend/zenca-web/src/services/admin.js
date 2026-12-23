@@ -102,38 +102,27 @@ export const getAnalytics = async () => {
 // ============================================================
 
 /**
- * Export guardians list to CSV
+ * Export only the guardian rows already returned by the authorized admin endpoint.
  */
-export const exportGuardiansCSV = async () => {
-  const { data, error } = await supabase
-    .from('guardians')
-    .select('device_uuid, full_name, phone, email, certification, reputation_score, is_available, created_at');
-  if (error) throw error;
-
+export const exportGuardiansCSV = async (guardians = []) => {
   const headers = [
-    { key: 'device_uuid', label: 'Device UUID' },
     { key: 'full_name', label: 'Full Name' },
     { key: 'phone', label: 'Phone' },
     { key: 'email', label: 'Email' },
     { key: 'certification', label: 'Certification' },
     { key: 'reputation_score', label: 'Reputation Score' },
+    { key: 'is_verified', label: 'Verified' },
     { key: 'is_available', label: 'Available' },
     { key: 'created_at', label: 'Created At' },
+    { key: 'revoked_at', label: 'Revoked At' },
   ];
-
-  const csvData = convertToCSV(data, headers);
-  downloadCSV(csvData, `guardians_${new Date().toISOString().split('T')[0]}`);
+  downloadCSV(convertToCSV(guardians, headers), `guardians_${new Date().toISOString().split('T')[0]}`);
 };
 
 /**
- * Export applications list to CSV
+ * Export only the application rows already returned by the authorized admin endpoint.
  */
-export const exportApplicationsCSV = async () => {
-  const { data, error } = await supabase
-    .from('guardian_applications')
-    .select('id, full_name, phone, email, certification, status, created_at');
-  if (error) throw error;
-
+export const exportApplicationsCSV = async (applications = []) => {
   const headers = [
     { key: 'id', label: 'Application ID' },
     { key: 'full_name', label: 'Full Name' },
@@ -142,8 +131,8 @@ export const exportApplicationsCSV = async () => {
     { key: 'certification', label: 'Certification' },
     { key: 'status', label: 'Status' },
     { key: 'created_at', label: 'Submitted At' },
+    { key: 'reviewed_at', label: 'Reviewed At' },
+    { key: 'review_notes', label: 'Review Notes' },
   ];
-
-  const csvData = convertToCSV(data, headers);
-  downloadCSV(csvData, `applications_${new Date().toISOString().split('T')[0]}`);
+  downloadCSV(convertToCSV(applications, headers), `applications_${new Date().toISOString().split('T')[0]}`);
 };

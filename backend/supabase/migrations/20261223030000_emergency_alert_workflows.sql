@@ -242,6 +242,7 @@ begin
       ) < 3
     order by extensions.st_distance(g.last_location, v_alert.location), g.last_active desc
     limit p_limit
+    for update of g skip locked
   ),
   inserted as (
     insert into public.guardian_alerts (

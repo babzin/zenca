@@ -33,7 +33,7 @@ function rpcError(error: { code?: string; details?: string }) {
 }
 
 async function queueAndDispatchNotifications(
-  admin: ReturnType<typeof createClient>,
+  admin: any,
   alertId: string,
   eventType: string,
   actorUserId: string,

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import { supabase } from '../services/supabase';
 import { parsePostgisPoint } from '../utils/geo';
+import { cancelAlert, resolveAlert } from '../services/alerts';
 import ChatBubble from '../components/ChatBubble';
 import ZencaLoader from '../components/ZencaLoader';
 
@@ -12,6 +13,8 @@ export default function AlertDetail() {
   const [responders, setResponders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
+  const [viewerRole, setViewerRole] = useState('unknown');
+  const [actionLoading, setActionLoading] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -28,6 +31,7 @@ export default function AlertDetail() {
           setAlert(data.alert);
           setResponders(Array.isArray(data.responders) ? data.responders : []);
           setIsGuardian(data.viewer_role === 'guardian');
+          setViewerRole(data.viewer_role || 'unknown');
         }
       } catch (error) {
         console.error('Error fetching authorized alert details:', error);
@@ -72,6 +76,21 @@ export default function AlertDetail() {
 
   const handleCallEmergency = () => {
     window.location.href = 'tel:112';
+  };
+
+  const handleAlertAction = async (action) => {
+    if (actionLoading) return;
+    setActionLoading(true);
+    try {
+      const result = action === 'cancel'
+        ? await cancelAlert(id)
+        : await resolveAlert(id);
+      setAlert((current) => current ? { ...current, status: result.status } : current);
+    } catch (error) {
+      setLoadError(error.message || `Could not ${action} this alert.`);
+    } finally {
+      setActionLoading(false);
+    }
   };
 
   const point = parsePostgisPoint(alert.location);
@@ -139,6 +158,26 @@ export default function AlertDetail() {
             <button type="button" onClick={handleCallEmergency} className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-md text-sm font-medium">
               Call 112
             </button>
+            {viewerRole === 'owner' && ['pending', 'active', 'en_route'].includes(alert.status) && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => handleAlertAction('resolve')}
+                  disabled={actionLoading}
+                  className="bg-green-700 hover:bg-green-800 disabled:opacity-50 text-white px-4 py-2 rounded-md text-sm font-medium"
+                >
+                  {actionLoading ? 'Updating...' : 'Mark Resolved'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleAlertAction('cancel')}
+                  disabled={actionLoading}
+                  className="bg-gray-600 hover:bg-gray-700 disabled:opacity-50 text-white px-4 py-2 rounded-md text-sm font-medium"
+                >
+                  Cancel Alert
+                </button>
+              </>
+            )}
             {latitude !== null && longitude !== null && (
               <a
                 href={`https://www.google.com/maps/search/?api=1&query=${latitude},${longitude}`}
@@ -153,7 +192,7 @@ export default function AlertDetail() {
         </div>
       </div>
 
-      {alert.status !== 'completed' && alert.status !== 'expired' && alert.status !== 'cancelled' && (
+      {!['completed', 'resolved', 'expired', 'cancelled'].includes(alert.status) && (
         <ChatBubble alertId={id} isGuardian={isGuardian} />
       )}
     </div>

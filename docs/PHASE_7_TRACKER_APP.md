@@ -1,6 +1,11 @@
 # Zenca Phase 7 — Secure Tracker Application
 
-**Status:** Implementation in progress.  
+**Status:** Source implementation and CI validation complete; live staging verification remains an external deployment prerequisite.
+
+**Core implementation:** [PR #15](https://github.com/babzin/zenca/pull/15) merged.  
+**Tracker implementation:** [PR #7](https://github.com/babzin/zenca-tracker/pull/7) merged.  
+**Core CI:** [PR validation run](https://github.com/babzin/zenca/actions/runs/51398125463).  
+**Tracker CI:** [Static/security validation run](https://github.com/babzin/zenca-tracker/actions/runs/51399216040).  
 **Related repository:** `babzin/zenca-tracker`  
 **Scope:** Standalone tracker authorization, data minimization, CORS, live status refresh and secure integration with the core alert backend.
 
@@ -26,6 +31,8 @@ An alert ID is a lookup reference, not an access credential. The tracker does no
 - The tracker never requests the viewer's geolocation.
 - All responses use `Cache-Control: no-store`.
 - The Edge Function supports exact-origin allowlisting through `APP_ORIGIN` and comma-separated `TRACKER_ALLOWED_ORIGINS`.
+- The static tracker uses a restrictive CSP, noindex metadata and safe DOM text rendering; the service worker revalidates `config.js` and serves an offline shell without caching private API data.
+- Polling is non-overlapping, pauses while hidden, backs off on transient failures, discards responses for a previous authenticated user, and handles sign-out failures visibly.
 
 ## 3. Client reliability and usability
 
@@ -71,3 +78,5 @@ The tracker repository's CI checks:
 Core CI type-checks the updated `track-alert` Edge Function. Live authorization/CORS behaviour still needs a non-production Supabase project with the deployed tracker origin and real test accounts; no production credentials or live user location data were used in this phase.
 
 Guest-only sessions are origin-bound and cannot be transferred automatically to this separate static site. Users must open the alert in the original app/browser or sign in with an account authorized for that alert. A future public share link would require a separate, expiring, revocable token design; the alert ID must never be treated as sufficient authorization.
+
+The tracker origin must be added to `TRACKER_ALLOWED_ORIGINS` in the core Supabase project, and the tracker deployment must supply its public Supabase URL/anon key in `config.js`. These are deployment settings, not source-code secrets.

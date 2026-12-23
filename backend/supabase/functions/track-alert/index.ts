@@ -58,7 +58,7 @@ serve(async (req: Request) => {
 
     const { data: alert, error: alertError } = await admin
       .from('alerts')
-      .select('id, user_id, text, category, location, photo_url, audio_url, alert_status, created_at, updated_at')
+      .select('id, user_id, text, category, severity, location, photo_url, audio_url, alert_status, created_at, updated_at')
       .eq('id', body.alert_id)
       .eq('deleted', false)
       .maybeSingle();
@@ -133,7 +133,7 @@ serve(async (req: Request) => {
     if (guardianIds.length > 0) {
       const { data, error } = await admin
         .from('guardians')
-        .select('id, full_name, last_location')
+        .select('id, full_name, last_location, last_location_updated_at')
         .in('id', guardianIds);
       if (error) {
         console.error('Tracker guardian lookup failed:', error.code);
@@ -145,11 +145,18 @@ serve(async (req: Request) => {
     const guardianMap = new Map(guardianRows.map((item) => [item.id, item]));
     const responders = visibleAssignments.map((item) => {
       const guardian = guardianMap.get(item.guardian_id);
+      const locationUpdatedAt = guardian?.last_location_updated_at;
+      const locationUpdatedAtMs = typeof locationUpdatedAt === 'string' || typeof locationUpdatedAt === 'number'
+        ? new Date(locationUpdatedAt).getTime()
+        : Number.NaN;
+      const locationIsFresh = Number.isFinite(locationUpdatedAtMs)
+        && locationUpdatedAtMs >= Date.now() - 5 * 60 * 1000;
+
       return {
         status: item.status,
         assigned_at: item.created_at,
         name: guardian?.full_name ?? 'Assigned guardian',
-        location: ['accepted', 'en_route', 'arrived'].includes(item.status)
+        location: ['accepted', 'en_route', 'arrived'].includes(item.status) && locationIsFresh
           ? guardian?.last_location ?? null
           : null,
       };
@@ -162,6 +169,7 @@ serve(async (req: Request) => {
         id: alert.id,
         text: alert.text,
         category: alert.category,
+        severity: alert.severity,
         status: alert.alert_status,
         location: alert.location,
         photo_url: alert.photo_url,

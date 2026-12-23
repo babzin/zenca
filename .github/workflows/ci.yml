@@ -82,3 +82,6 @@ jobs:
           deno check backend/supabase/functions/track-alert/index.ts
           deno check backend/supabase/functions/guardian-workflow/index.ts
           deno check backend/supabase/functions/guardian-admin/index.ts
+          deno check backend/supabase/functions/alert-workflow/index.ts
+          deno check backend/supabase/functions/update-guardian-location/index.ts
+          deno check backend/supabase/functions/broadcast-alert/index.ts

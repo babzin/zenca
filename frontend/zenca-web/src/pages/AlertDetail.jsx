@@ -2,8 +2,10 @@ import React, { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import { supabase } from '../services/supabase';
 import { parsePostgisPoint } from '../utils/geo';
+import { cancelAlert, resolveAlert } from '../services/alerts';
 import ChatBubble from '../components/ChatBubble';
 import ZencaLoader from '../components/ZencaLoader';
+import { showToast } from '../utils/toast';
 
 export default function AlertDetail() {
   const { id } = useParams();
@@ -12,6 +14,8 @@ export default function AlertDetail() {
   const [responders, setResponders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
+  const [viewerRole, setViewerRole] = useState('unknown');
+  const [actionLoading, setActionLoading] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -28,6 +32,7 @@ export default function AlertDetail() {
           setAlert(data.alert);
           setResponders(Array.isArray(data.responders) ? data.responders : []);
           setIsGuardian(data.viewer_role === 'guardian');
+          setViewerRole(data.viewer_role || 'unknown');
         }
       } catch (error) {
         console.error('Error fetching authorized alert details:', error);
@@ -74,6 +79,22 @@ export default function AlertDetail() {
     window.location.href = 'tel:112';
   };
 
+  const handleAlertAction = async (action) => {
+    if (actionLoading) return;
+    setActionLoading(true);
+    try {
+      const result = action === 'cancel'
+        ? await cancelAlert(id)
+        : await resolveAlert(id);
+      setAlert((current) => current ? { ...current, status: result.status } : current);
+      showToast.success(action === 'cancel' ? 'Alert cancelled.' : 'Alert marked as resolved.');
+    } catch (error) {
+      showToast.error(error.message || `Could not ${action} this alert.`);
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   const point = parsePostgisPoint(alert.location);
   const latitude = point?.latitude ?? null;
   const longitude = point?.longitude ?? null;
@@ -83,9 +104,16 @@ export default function AlertDetail() {
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-6">
         <div className="flex justify-between items-start gap-3">
           <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Alert Details</h1>
-          <span className="px-3 py-1 text-sm font-semibold rounded-full bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200">
-            {getCategoryName(alert.category)}
-          </span>
+          <div className="flex flex-wrap justify-end gap-2">
+            <span className="px-3 py-1 text-sm font-semibold rounded-full bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200">
+              {getCategoryName(alert.category)}
+            </span>
+            {alert.severity && (
+              <span className="px-3 py-1 text-sm font-semibold rounded-full bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-200">
+                {String(alert.severity).toUpperCase()} SEVERITY
+              </span>
+            )}
+          </div>
         </div>
 
         <div className="mt-4 space-y-4">
@@ -139,6 +167,26 @@ export default function AlertDetail() {
             <button type="button" onClick={handleCallEmergency} className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-md text-sm font-medium">
               Call 112
             </button>
+            {viewerRole === 'owner' && ['pending', 'active', 'en_route'].includes(alert.status) && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => handleAlertAction('resolve')}
+                  disabled={actionLoading}
+                  className="bg-green-700 hover:bg-green-800 disabled:opacity-50 text-white px-4 py-2 rounded-md text-sm font-medium"
+                >
+                  {actionLoading ? 'Updating...' : 'Mark Resolved'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleAlertAction('cancel')}
+                  disabled={actionLoading}
+                  className="bg-gray-600 hover:bg-gray-700 disabled:opacity-50 text-white px-4 py-2 rounded-md text-sm font-medium"
+                >
+                  Cancel Alert
+                </button>
+              </>
+            )}
             {latitude !== null && longitude !== null && (
               <a
                 href={`https://www.google.com/maps/search/?api=1&query=${latitude},${longitude}`}
@@ -153,7 +201,7 @@ export default function AlertDetail() {
         </div>
       </div>
 
-      {alert.status !== 'completed' && alert.status !== 'expired' && alert.status !== 'cancelled' && (
+      {!['completed', 'resolved', 'expired', 'cancelled'].includes(alert.status) && (
         <ChatBubble alertId={id} isGuardian={isGuardian} />
       )}
     </div>

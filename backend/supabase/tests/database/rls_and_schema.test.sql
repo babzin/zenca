@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(45);
+select plan(46);
 
 select has_table('public', 'citizen_devices', 'citizen device ownership table exists');
 select has_table('public', 'device_tokens', 'private push token table exists');
@@ -110,14 +110,34 @@ cross join public.guardians g
 where a.text = 'Assigned guardian test alert'
   and g.user_id = '00000000-0000-4000-8000-000000000001';
 
+reset role;
+set local role service_role;
+select set_config('request.jwt.claim.role', 'service_role', true);
+
+select public.create_emergency_alert(
+  '00000000-0000-4000-8000-000000000001',
+  '00000000-0000-4000-8000-000000000011',
+  '00000000-0000-4000-8000-000000000021',
+  'Owner-only test alert',
+  'other',
+  6.5244,
+  3.3792,
+  'high'
+);
+
+reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000001', true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
 
-insert into public.alerts (device_uuid, text, category, location)
-values ('00000000-0000-4000-8000-000000000011',
-        'Owner-only test alert', 'other',
-        extensions.st_setsrid(extensions.st_makepoint(3.3792, 6.5244), 4326)::extensions.geography);
+select throws_ok(
+  $query$insert into public.alerts (device_uuid, text, category, location)
+    values ('00000000-0000-4000-8000-000000000011', 'Direct insert attempt', 'other',
+      extensions.st_setsrid(extensions.st_makepoint(3.3792, 6.5244), 4326)::extensions.geography)$query$,
+  '42501',
+  null,
+  'browser clients must use the server-authoritative alert creation workflow'
+);
 
 select (public.save_trusted_contact(
   null,

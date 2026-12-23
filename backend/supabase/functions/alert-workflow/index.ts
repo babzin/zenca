@@ -1,0 +1,170 @@
+import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.112.2';
+
+const corsHeaders = {
+  'Access-Control-Allow-Origin': Deno.env.get('APP_ORIGIN') ?? '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Vary': 'Origin',
+  'Cache-Control': 'no-store',
+};
+
+function json(body: Record<string, unknown>, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, 'Content-Type': 'application/json; charset=utf-8' },
+  });
+}
+
+function validUuid(value: unknown): value is string {
+  return typeof value === 'string'
+    && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+
+function rpcError(error: { code?: string; details?: string }) {
+  if (error.code === '42501') return { status: 403, message: 'You are not authorized to perform this alert action.' };
+  if (error.code === '22023') return { status: 400, message: 'The alert request is invalid.' };
+  if (error.code === '23514') return { status: 409, message: 'This alert can no longer be changed in its current state.' };
+  if (error.code === 'P0002') return { status: 404, message: 'Alert not found.' };
+  if (error.code === 'P0001' && error.details === 'ALERT_RATE_LIMITED') {
+    return { status: 429, message: 'Too many new alerts were submitted recently. If this is a new emergency, contact local emergency services directly.' };
+  }
+  return { status: 500, message: 'The alert operation could not be completed.' };
+}
+
+serve(async (req: Request) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
+  if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+
+  const authorization = req.headers.get('Authorization');
+  if (!authorization?.startsWith('Bearer ')) return json({ error: 'Authentication required' }, 401);
+
+  const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? Deno.env.get('URL');
+  const anonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? Deno.env.get('ANON_KEY');
+  const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SERVICE_ROLE_KEY');
+  if (!supabaseUrl || !anonKey || !serviceRoleKey) {
+    console.error('Alert workflow environment is incomplete');
+    return json({ error: 'Emergency alert services are temporarily unavailable' }, 503);
+  }
+
+  try {
+    const rawBody = await req.text();
+    if (rawBody.length > 8192) return json({ error: 'Request too large' }, 413);
+
+    const body = JSON.parse(rawBody);
+    const authClient = createClient(supabaseUrl, anonKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { headers: { Authorization: authorization } },
+    });
+    const { data: authData, error: authError } = await authClient.auth.getUser();
+    if (authError || !authData.user) return json({ error: 'Invalid or expired session' }, 401);
+
+    const admin = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+
+    if (body?.action === 'create') {
+      const {
+        device_uuid: deviceUuid,
+        request_id: requestId,
+        text: description,
+        category,
+        latitude,
+        longitude,
+        severity = 'high',
+      } = body;
+
+      if (!validUuid(deviceUuid) || !validUuid(requestId)) {
+        return json({ error: 'A valid registered device and request identifier are required.' }, 400);
+      }
+      if (!['kidnapping', 'banditry', 'terrorism', 'accident', 'other'].includes(category)) {
+        return json({ error: 'Select a valid alert category.' }, 400);
+      }
+      if (description != null && (typeof description !== 'string' || description.length > 2000)) {
+        return json({ error: 'The alert description is too long or invalid.' }, 400);
+      }
+      if (!['critical', 'high', 'medium', 'low'].includes(severity)) {
+        return json({ error: 'Select a valid alert severity.' }, 400);
+      }
+      if (typeof latitude !== 'number' || !Number.isFinite(latitude) || latitude < -90 || latitude > 90
+        || typeof longitude !== 'number' || !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+        return json({ error: 'A valid GPS location is required to create an alert.' }, 400);
+      }
+
+      const { data, error } = await admin.rpc('create_emergency_alert', {
+        p_user_id: authData.user.id,
+        p_device_uuid: deviceUuid,
+        p_request_id: requestId,
+        p_text: description ?? null,
+        p_category: category,
+        p_lat: latitude,
+        p_lng: longitude,
+        p_severity: severity,
+      });
+      if (error) {
+        const mapped = rpcError(error);
+        console.error('Emergency alert creation rejected:', error.code);
+        return json({ error: mapped.message }, mapped.status);
+      }
+
+      const alertId = data?.alert_id;
+      let guardianMatching: Record<string, unknown> = {
+        status: 'not_attempted',
+        new_assignments: 0,
+        total_active_assignments: 0,
+      };
+
+      if (validUuid(alertId)) {
+        const { data: matchData, error: matchError } = await admin.rpc('assign_nearby_guardians', {
+          p_alert_id: alertId,
+          p_radius_m: 5000,
+          p_limit: 10,
+        });
+        if (matchError) {
+          console.error('Nearby guardian matching failed:', matchError.code);
+          guardianMatching = { ...guardianMatching, status: 'failed' };
+        } else {
+          guardianMatching = {
+            status: 'completed',
+            new_assignments: Number(matchData?.new_assignments ?? 0),
+            total_active_assignments: Number(matchData?.total_active_assignments ?? 0),
+          };
+        }
+      }
+
+      return json({
+        success: true,
+        alert_id: alertId,
+        status: data?.status ?? 'pending',
+        duplicate: data?.duplicate === true,
+        idempotent_replay: data?.idempotent_replay === true,
+        guardian_matching: guardianMatching,
+      });
+    }
+
+    if (body?.action === 'cancel' || body?.action === 'resolve') {
+      if (!validUuid(body.alert_id)) return json({ error: 'A valid alert identifier is required.' }, 400);
+      if (body.reason != null && (typeof body.reason !== 'string' || body.reason.length > 1000)) {
+        return json({ error: 'The reason is too long or invalid.' }, 400);
+      }
+
+      const { data, error } = await admin.rpc('transition_emergency_alert', {
+        p_alert_id: body.alert_id,
+        p_actor_user_id: authData.user.id,
+        p_action: body.action,
+        p_reason: body.reason ?? null,
+      });
+      if (error) {
+        const mapped = rpcError(error);
+        console.error('Emergency alert transition rejected:', error.code);
+        return json({ error: mapped.message }, mapped.status);
+      }
+      return json({ success: true, ...data });
+    }
+
+    return json({ error: 'Unknown alert action.' }, 400);
+  } catch (error) {
+    console.error('Alert workflow request failed:', error instanceof Error ? error.message : 'unknown');
+    return json({ error: 'Invalid alert request.' }, 400);
+  }
+});

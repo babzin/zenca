@@ -50,3 +50,15 @@ verify_jwt = true
 
 [functions.guardian-admin]
 verify_jwt = true
+
+[functions.alert-workflow]
+verify_jwt = true
+
+[functions.broadcast-alert]
+verify_jwt = true
+
+[functions.update-guardian-availability]
+verify_jwt = true
+
+[functions.update-guardian-location]
+verify_jwt = true

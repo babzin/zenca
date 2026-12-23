@@ -1,35 +1,144 @@
-// @ts-nocheck
-/// <reference lib="deno.ns" />
-import { serve } from 'https://deno.land/std@0.177.0/http/server.ts';
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.38.0';
+import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.112.2';
 
-const supabase = createClient(
-  Deno.env.get('URL'),
-  Deno.env.get('SERVICE_ROLE_KEY')
-);
+type ServiceAccount = {
+  client_email: string;
+  private_key: string;
+};
 
-async function logError(service, error, metadata) {
-  try {
-    const logUrl = `${Deno.env.get('URL')}/functions/v1/log-error`;
-    await fetch(logUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${Deno.env.get('SERVICE_ROLE_KEY')}`,
-      },
-      body: JSON.stringify({
-        service,
-        error_message: error.message,
-        stack_trace: error.stack,
-        metadata,
-      }),
-    });
-  } catch (_) {}
+type DeviceRecipient = {
+  device_uuid: string;
+  fcm_token: string;
+};
+
+const corsHeaders = {
+  'Access-Control-Allow-Origin': Deno.env.get('APP_ORIGIN') ?? '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Vary': 'Origin',
+  'Cache-Control': 'no-store',
+};
+
+function json(body: Record<string, unknown>, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, 'Content-Type': 'application/json; charset=utf-8' },
+  });
 }
 
-async function sendFcm(token, title, body, data) {
-  const accessToken = await getFcmAccessToken();
-  const projectId = Deno.env.get('FCM_PROJECT_ID');
+function validUuid(value: unknown): value is string {
+  return typeof value === 'string'
+    && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+
+function parsePoint(value: unknown): { latitude: number; longitude: number } | null {
+  if (typeof value !== 'string') return null;
+  const match = value.match(/^POINT\s*\(\s*(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s*\)$/i);
+  if (match) {
+    const longitude = Number(match[1]);
+    const latitude = Number(match[2]);
+    if (Number.isFinite(latitude) && Number.isFinite(longitude)
+      && latitude >= -90 && latitude <= 90 && longitude >= -180 && longitude <= 180) {
+      return { latitude, longitude };
+    }
+  }
+
+  // PostGIS may serialize geography as 25-byte EWKB hex rather than WKT.
+  if (/^(?:[0-9a-f]{2}){25}$/i.test(value)) {
+    try {
+      const bytes = Uint8Array.from(value.match(/.{2}/g) ?? [], (pair) => Number.parseInt(pair, 16));
+      const view = new DataView(bytes.buffer);
+      const littleEndian = bytes[0] === 1;
+      const longitude = view.getFloat64(9, littleEndian);
+      const latitude = view.getFloat64(17, littleEndian);
+      if (Number.isFinite(latitude) && Number.isFinite(longitude)
+        && latitude >= -90 && latitude <= 90 && longitude >= -180 && longitude <= 180) {
+        return { latitude, longitude };
+      }
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+let cachedAccessToken: string | null = null;
+let accessTokenExpiresAt = 0;
+
+function base64Url(bytes: Uint8Array): string {
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
+}
+
+function pemToArrayBuffer(pem: string): ArrayBuffer {
+  const encoded = pem.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g, '');
+  const binary = atob(encoded);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index);
+  }
+  return bytes.buffer;
+}
+
+async function createServiceJwt(account: ServiceAccount): Promise<string> {
+  const now = Math.floor(Date.now() / 1000);
+  const header = base64Url(new TextEncoder().encode(JSON.stringify({ alg: 'RS256', typ: 'JWT' })));
+  const payload = base64Url(new TextEncoder().encode(JSON.stringify({
+    iss: account.client_email,
+    scope: 'https://www.googleapis.com/auth/firebase.messaging',
+    aud: 'https://oauth2.googleapis.com/token',
+    iat: now,
+    exp: now + 3600,
+  })));
+  const unsigned = `${header}.${payload}`;
+  const key = await crypto.subtle.importKey(
+    'pkcs8',
+    pemToArrayBuffer(account.private_key),
+    { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  );
+  const signature = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(unsigned));
+  return `${unsigned}.${base64Url(new Uint8Array(signature))}`;
+}
+
+async function getFcmAccessToken(): Promise<string> {
+  if (cachedAccessToken && Date.now() < accessTokenExpiresAt) return cachedAccessToken;
+
+  const rawAccount = Deno.env.get('FCM_SERVICE_ACCOUNT_JSON');
+  if (!rawAccount) throw new Error('FCM service account is not configured');
+  const account = JSON.parse(rawAccount) as ServiceAccount;
+  if (!account.client_email || !account.private_key) throw new Error('FCM service account configuration is invalid');
+
+  const assertion = await createServiceJwt(account);
+  const response = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+      assertion,
+    }),
+  });
+  if (!response.ok) throw new Error(`FCM authentication failed with status ${response.status}`);
+
+  const tokenData = await response.json() as { access_token?: string; expires_in?: number };
+  const expiresIn = tokenData.expires_in;
+  if (!tokenData.access_token || typeof expiresIn !== 'number' || !Number.isFinite(expiresIn)) {
+    throw new Error('FCM authentication response was incomplete');
+  }
+  cachedAccessToken = tokenData.access_token;
+  accessTokenExpiresAt = Date.now() + Math.max(60, expiresIn - 60) * 1000;
+  return cachedAccessToken;
+}
+
+async function sendFcm(
+  projectId: string,
+  accessToken: string,
+  recipient: DeviceRecipient,
+  notification: { title: string; body: string },
+  data: Record<string, string>,
+): Promise<void> {
   const response = await fetch(`https://fcm.googleapis.com/v1/projects/${projectId}/messages:send`, {
     method: 'POST',
     headers: {
@@ -38,8 +147,8 @@ async function sendFcm(token, title, body, data) {
     },
     body: JSON.stringify({
       message: {
-        token,
-        notification: { title, body },
+        token: recipient.fcm_token,
+        notification,
         data,
         android: { priority: 'high' },
         apns: { headers: { 'apns-priority': '10' } },
@@ -47,147 +156,154 @@ async function sendFcm(token, title, body, data) {
     }),
   });
   if (!response.ok) {
-    const details = await response.text();
-    throw new Error(`FCM delivery failed with status ${response.status}: ${details}`);
+    // Do not log provider response bodies; they can contain sensitive destination details.
+    throw new Error(`FCM delivery failed with status ${response.status}`);
   }
 }
 
-let cachedToken = null;
-let tokenExpiry = 0;
+serve(async (req: Request) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
+  if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
 
-async function getFcmAccessToken() {
-  if (cachedToken && Date.now() < tokenExpiry) return cachedToken;
-  const serviceAccount = JSON.parse(Deno.env.get('FCM_SERVICE_ACCOUNT_JSON'));
-  const jwt = await createJwt(serviceAccount);
-  const response = await fetch('https://oauth2.googleapis.com/token', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-      assertion: jwt,
-    }),
-  });
-  if (!response.ok) throw new Error(`FCM OAuth request failed with status ${response.status}`);
-  const { access_token, expires_in } = await response.json();
-  if (!access_token || !Number.isFinite(expires_in)) throw new Error('FCM OAuth response was incomplete');
-  cachedToken = access_token;
-  tokenExpiry = Date.now() + (expires_in - 60) * 1000;
-  return cachedToken;
-}
+  const authorization = req.headers.get('Authorization');
+  if (!authorization?.startsWith('Bearer ')) return json({ error: 'Authentication required' }, 401);
 
-async function createJwt(serviceAccount) {
-  const header = { alg: 'RS256', typ: 'JWT' };
-  const now = Math.floor(Date.now() / 1000);
-  const payload = {
-    iss: serviceAccount.client_email,
-    scope: 'https://www.googleapis.com/auth/firebase.messaging',
-    aud: 'https://oauth2.googleapis.com/token',
-    exp: now + 3600,
-    iat: now,
-  };
-  const base64UrlEncode = (value) => btoa(value).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
-  const encodedHeader = base64UrlEncode(JSON.stringify(header));
-  const encodedPayload = base64UrlEncode(JSON.stringify(payload));
-  const signatureInput = `${encodedHeader}.${encodedPayload}`;
-  const cryptoKey = await crypto.subtle.importKey(
-    'pkcs8',
-    pemToArrayBuffer(serviceAccount.private_key),
-    { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
-    false,
-    ['sign']
-  );
-  const signature = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', cryptoKey, new TextEncoder().encode(signatureInput));
-  const encodedSignature = base64UrlEncode(String.fromCharCode(...new Uint8Array(signature)));
-  return `${signatureInput}.${encodedSignature}`;
-}
+  const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? Deno.env.get('URL');
+  const anonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? Deno.env.get('ANON_KEY');
+  const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SERVICE_ROLE_KEY');
+  const projectId = Deno.env.get('FCM_PROJECT_ID');
+  if (!supabaseUrl || !anonKey || !serviceRoleKey || !projectId) {
+    console.error('Broadcast alert environment is incomplete');
+    return json({ error: 'Alert notification service is temporarily unavailable' }, 503);
+  }
 
-function pemToArrayBuffer(pem) {
-  const b64 = pem.replace(/-+(BEGIN|END) PRIVATE KEY-+/g, '').replace(/\s/g, '');
-  const binary = atob(b64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  return bytes.buffer;
-}
-
-serve(async (req) => {
-  let alertId = null;
   try {
-    if (req.method !== 'POST') {
-      return new Response('Method not allowed', { status: 405, headers: { Allow: 'POST' } });
+    const rawBody = await req.text();
+    if (rawBody.length > 2048) return json({ error: 'Request too large' }, 413);
+    const body = JSON.parse(rawBody);
+    if (!validUuid(body?.alert_id)) return json({ error: 'A valid alert identifier is required' }, 400);
+
+    const eventType = body.type ?? 'create';
+    if (!['create', 'update', 'cancel', 'resolve'].includes(eventType)) {
+      return json({ error: 'Unsupported alert event' }, 400);
     }
 
-    const payload = await req.json();
-    const { type, alert } = payload || {};
-    alertId = alert?.id ?? null;
+    const authClient = createClient(supabaseUrl, anonKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { headers: { Authorization: authorization } },
+    });
+    const { data: authData, error: authError } = await authClient.auth.getUser();
+    if (authError || !authData.user) return json({ error: 'Invalid or expired session' }, 401);
 
-    if (!alert || !alert.location || !alert.device_uuid || !alert.id) {
-      return new Response(JSON.stringify({ error: 'Invalid alert payload' }), { status: 400 });
+    const admin = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data: alert, error: alertError } = await admin
+      .from('alerts')
+      .select('id, user_id, device_uuid, text, category, location, alert_status, deleted')
+      .eq('id', body.alert_id)
+      .maybeSingle();
+
+    if (alertError) {
+      console.error('Broadcast alert lookup failed:', alertError.code);
+      return json({ error: 'Could not verify the alert' }, 500);
     }
-    if (type && !['create', 'edit', 'delete'].includes(type)) {
-      return new Response(JSON.stringify({ error: 'Unsupported alert event type' }), { status: 400 });
+    if (!alert || alert.deleted) return json({ error: 'Alert not found' }, 404);
+
+    const { data: staff, error: staffError } = await admin
+      .from('staff_members')
+      .select('role, is_active')
+      .eq('user_id', authData.user.id)
+      .maybeSingle();
+    if (staffError) {
+      console.error('Broadcast alert role lookup failed:', staffError.code);
+      return json({ error: 'Could not verify alert permissions' }, 500);
+    }
+    const isPlatformAdmin = staff?.is_active === true && staff.role === 'platform_admin';
+    if (!isPlatformAdmin) {
+      return json({ error: 'Broadcast dispatch is restricted to platform administrators' }, 403);
     }
 
-    const match = typeof alert.location === 'string'
-      ? alert.location.match(/^POINT\(([-\d.]+) ([-\d.]+)\)$/)
-      : null;
-    if (!match) return new Response(JSON.stringify({ error: 'Invalid location format' }), { status: 400 });
-
-    const lng = Number(match[1]);
-    const lat = Number(match[2]);
-    if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
-      return new Response(JSON.stringify({ error: 'Location is outside valid coordinate bounds' }), { status: 400 });
+    if (eventType === 'create' && alert.alert_status !== 'pending' && alert.alert_status !== 'active') {
+      return json({ error: 'Only an open alert can be broadcast' }, 409);
+    }
+    if (eventType === 'update' && !['pending', 'active', 'en_route'].includes(alert.alert_status)) {
+      return json({ error: 'A closed alert cannot be updated' }, 409);
+    }
+    if (eventType === 'cancel' && alert.alert_status !== 'cancelled') {
+      return json({ error: 'The alert must be cancelled before cancellation notices are sent' }, 409);
+    }
+    if (eventType === 'resolve' && alert.alert_status !== 'resolved') {
+      return json({ error: 'The alert must be resolved before resolution notices are sent' }, 409);
     }
 
-    const { data: devices, error } = await supabase.rpc('devices_within_radius', {
-      alert_lat: lat,
-      alert_lng: lng,
+    const point = parsePoint(alert.location);
+    if (!point) {
+      console.error('Canonical alert location could not be parsed');
+      return json({ error: 'Alert location is unavailable' }, 500);
+    }
+
+    const { data: recipients, error: recipientsError } = await admin.rpc('devices_within_radius', {
+      alert_lat: point.latitude,
+      alert_lng: point.longitude,
       radius_m: 5000,
       exclude_device_uuid: alert.device_uuid,
     });
-    if (error) throw error;
+    if (recipientsError) {
+      console.error('Broadcast recipient lookup failed:', recipientsError.code);
+      return json({ error: 'Could not find nearby notification recipients' }, 500);
+    }
 
-    const categoryPrefix = {
+    const targets = (Array.isArray(recipients) ? recipients : []) as DeviceRecipient[];
+    if (targets.length === 0) {
+      return json({ success: true, targeted: 0, acceptedByProvider: 0, failed: 0 });
+    }
+
+    const prefixes: Record<string, string> = {
       kidnapping: 'KIDNAPPING: ',
       banditry: 'BANDITRY: ',
       terrorism: 'TERRORISM: ',
       accident: 'ACCIDENT: ',
       other: 'ALERT: ',
     };
-    const prefix = categoryPrefix[alert.category] || 'ALERT: ';
-    let title = 'Zenca Alert';
-    let body = prefix + (alert.text?.substring(0, 80 - prefix.length) || 'Check app');
-    if (type === 'edit') {
-      title = 'Zenca Alert Updated';
-      body = `Sender updated ${alert.category || 'an'} alert: ${alert.text?.substring(0, 60) || 'Check app'}`;
-    } else if (type === 'delete') {
-      title = 'Zenca Alert Deleted';
-      body = 'The sender updated or removed an alert.';
-    }
+    const prefix = prefixes[alert.category] ?? 'ALERT: ';
+    const titleByEvent: Record<string, string> = {
+      create: 'Zenca Emergency Alert',
+      update: 'Zenca Alert Updated',
+      cancel: 'Zenca Alert Cancelled',
+      resolve: 'Zenca Alert Resolved',
+    };
+    const bodyByEvent: Record<string, string> = {
+      create: `${prefix}${(alert.text || 'Check Zenca for details').slice(0, 100 - prefix.length)}`,
+      update: `The sender updated a ${alert.category} alert. Open Zenca for details.`,
+      cancel: 'The sender cancelled this emergency alert.',
+      resolve: 'The sender marked this emergency alert as resolved.',
+    };
 
-    const recipients = Array.isArray(devices) ? devices : [];
-    const results = await Promise.allSettled(recipients.map((device) => {
-      if (!device?.fcm_token) throw new Error('A selected device has no FCM token');
-      return sendFcm(device.fcm_token, title, body, {
-        alert_id: String(alert.id),
-        type: type || 'create',
-        category: alert.category || 'other',
-        latitude: String(lat),
-        longitude: String(lng),
-      });
-    }));
+    const accessToken = await getFcmAccessToken();
+    const results = await Promise.allSettled(targets.map((recipient) => sendFcm(
+      projectId,
+      accessToken,
+      recipient,
+      { title: titleByEvent[eventType], body: bodyByEvent[eventType] },
+      {
+        alert_id: alert.id,
+        event_type: eventType,
+        category: alert.category,
+        status: alert.alert_status,
+      },
+    )));
 
     const failed = results.filter((result) => result.status === 'rejected').length;
-    const deliveredRequests = results.length - failed;
-    return new Response(JSON.stringify({
+    const acceptedByProvider = results.length - failed;
+    return json({
       success: failed === 0,
-      targeted: recipients.length,
-      acceptedByProvider: deliveredRequests,
+      targeted: targets.length,
+      acceptedByProvider,
       failed,
-    }), { status: failed === 0 ? 200 : 502 });
-  } catch (err) {
-    console.error('Error in broadcast-alert:', err);
-    await logError('broadcast-alert', err, { alert_id: alertId });
-    const message = err instanceof Error ? err.message : 'Internal server error';
-    return new Response(JSON.stringify({ error: message }), { status: 500 });
+    }, failed === 0 ? 200 : 502);
+  } catch (error) {
+    console.error('Broadcast alert failed:', error instanceof Error ? error.message : 'unknown');
+    return json({ error: 'Alert notification request failed' }, 500);
   }
 });

@@ -43,7 +43,9 @@ serve(async (req: Request) => {
   }
 
   try {
-    const body = await req.json();
+    const rawBody = await req.text();
+    if (rawBody.length > 8192) return json({ error: 'Request too large' }, 413);
+    const body = JSON.parse(rawBody);
     const { device_uuid, fcm_token, lat, lng, platform } = body ?? {};
 
     if (!validUuid(device_uuid)) return json({ error: 'Invalid device identifier' }, 400);

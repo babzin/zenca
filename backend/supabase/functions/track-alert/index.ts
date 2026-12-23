@@ -80,7 +80,9 @@ serve(async (req: Request) => {
       return json({ error: 'Could not load responder information' }, 500);
     }
 
-    const ownAssignment = (assignments ?? []).some((item) => item.guardian_user_id === userId);
+    const ownAssignment = (assignments ?? []).some((item) =>
+      item.guardian_user_id === userId && !['cancelled', 'expired'].includes(item.status)
+    );
     let staffAllowed = false;
     const { data: staff, error: staffError } = await admin
       .from('staff_members')
@@ -117,7 +119,9 @@ serve(async (req: Request) => {
 
     const visibleAssignments = alertOwner || staffAllowed
       ? (assignments ?? [])
-      : (assignments ?? []).filter((item) => item.guardian_user_id === userId);
+      : (assignments ?? []).filter((item) =>
+        item.guardian_user_id === userId && !['cancelled', 'expired'].includes(item.status)
+      );
 
     const guardianIds = [...new Set(visibleAssignments.map((item) => item.guardian_id))];
     let guardianRows: Array<Record<string, unknown>> = [];

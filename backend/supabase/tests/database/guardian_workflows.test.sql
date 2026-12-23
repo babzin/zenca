@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(40);
+select plan(41);
 
 select ok(not has_table_privilege('authenticated', 'public.guardian_invites', 'SELECT'),
   'authenticated clients cannot read invitation hashes or metadata');
@@ -281,6 +281,14 @@ select ok((
 
 select is((select alert_status from public.alerts where text = 'Phase four workflow alert one'),
   'resolved', 'last completed guardian assignment resolves its alert');
+
+select ok((
+  public.transition_guardian_alert(
+    (select ga.id from public.guardian_alerts ga join public.alerts a on a.id = ga.alert_id where a.text = 'Phase four workflow alert one'),
+    '00000000-0000-4000-8000-000000000101',
+    'completed'
+  )->>'unchanged'
+)::boolean, 'repeated completion is idempotent after alert resolution');
 
 insert into public.agencies (name, agency_type)
 values ('Phase Four Test Agency', 'other');

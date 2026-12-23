@@ -30,20 +30,43 @@ function json(body: Record<string, unknown>, status = 200) {
   });
 }
 
-// Supabase's gateway verifies the JWT signature before invoking this function.
-// Only a service_role JWT is permitted to operate the notification queue.
-function tokenRole(authorization: string): string | null {
-  try {
-    const token = authorization.slice('Bearer '.length);
-    const payloadPart = token.split('.')[1];
-    if (!payloadPart) return null;
-    const base64 = payloadPart.replace(/-/g, '+').replace(/_/g, '/');
-    const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=');
-    const payload = JSON.parse(atob(padded));
-    return typeof payload.role === 'string' ? payload.role : null;
-  } catch {
-    return null;
+function hexToBytes(value: string): Uint8Array | null {
+  if (!/^[0-9a-f]{64}$/i.test(value)) return null;
+  const bytes = new Uint8Array(32);
+  for (let index = 0; index < 32; index += 1) {
+    bytes[index] = Number.parseInt(value.slice(index * 2, index * 2 + 2), 16);
   }
+  return bytes;
+}
+
+async function verifyWorkerSignature(
+  timestamp: string | null,
+  signature: string | null,
+  rawBody: string,
+  secret: string,
+): Promise<boolean> {
+  if (!timestamp || !signature || secret.length < 32) return false;
+  const timestampSeconds = Number(timestamp);
+  if (!Number.isInteger(timestampSeconds)
+    || Math.abs(Math.floor(Date.now() / 1000) - timestampSeconds) > 60) {
+    return false;
+  }
+  const signatureBytes = hexToBytes(signature);
+  if (!signatureBytes) return false;
+
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['verify'],
+  );
+  return crypto.subtle.verify(
+    'HMAC',
+    key,
+    signatureBytes,
+    new TextEncoder().encode(`${timestamp}.${rawBody}`),
+  );
 }
 
 function toStringData(value: Record<string, unknown>, delivery: Delivery): Record<string, string> {
@@ -65,15 +88,11 @@ serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
 
-  const authorization = req.headers.get('Authorization');
-  if (!authorization?.startsWith('Bearer ') || tokenRole(authorization) !== 'service_role') {
-    return json({ error: 'Service role required' }, 403);
-  }
-
   const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? Deno.env.get('URL');
   const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SERVICE_ROLE_KEY');
-  if (!supabaseUrl || !serviceRoleKey) {
-    console.error('Notification worker Supabase environment is incomplete');
+  const workerSecret = Deno.env.get('NOTIFICATION_WORKER_SECRET');
+  if (!supabaseUrl || !serviceRoleKey || !workerSecret || workerSecret.length < 32) {
+    console.error('Notification worker environment is incomplete');
     return json({ error: 'Notification worker is not configured' }, 503);
   }
   if (!Deno.env.get('FCM_PROJECT_ID') || !Deno.env.get('FCM_SERVICE_ACCOUNT_JSON')) {
@@ -83,6 +102,13 @@ serve(async (req: Request) => {
   try {
     const rawBody = await req.text();
     if (rawBody.length > 1024) return json({ error: 'Request too large' }, 413);
+    const signatureValid = await verifyWorkerSignature(
+      req.headers.get('x-notification-worker-timestamp'),
+      req.headers.get('x-notification-worker-signature'),
+      rawBody,
+      workerSecret,
+    );
+    if (!signatureValid) return json({ error: 'Invalid worker signature' }, 403);
     const body = rawBody ? JSON.parse(rawBody) : {};
     const limit = Number.isInteger(body.limit) ? body.limit : 50;
     if (limit < 1 || limit > 100) return json({ error: 'limit must be between 1 and 100' }, 400);

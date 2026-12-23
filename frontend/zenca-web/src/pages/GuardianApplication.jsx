@@ -139,7 +139,7 @@ export default function GuardianApplication() {
     <div className="max-w-2xl mx-auto">
       <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Apply to be a Guardian</h1>
       <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">
-        A valid invitation is required. Your application will be reviewed before guardian access is granted. Any identity verification required for approval must be handled through an approved, protected process.
+        A valid invitation is required. Apply only if you meet the applicable adult-age and guardian eligibility requirements. Your invitation should have been issued after verification through an approved, protected process; your application will still be reviewed before access is granted.
       </p>
       {application?.status === 'rejected' && (
         <div className="mt-3 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:bg-red-950 dark:text-red-200">

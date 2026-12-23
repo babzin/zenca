@@ -1,6 +1,6 @@
 # Zenca Phase 4 — Guardian and Trusted-Contact Workflows
 
-**Status:** Implementation and CI validation complete on `feat/phase-4-guardian-workflows`. Awaiting review and merge.  
+**Status:** Merged into `master` via [PR #9](https://github.com/babzin/zenca/pull/9) on 2026-12-23.  
 **Scope:** Guardian invitations, applications, admin review, guardian verification/revocation, responder assignment transitions, and trusted-contact ownership/primary-contact rules.
 
 ## 1. Guardian invitation lifecycle

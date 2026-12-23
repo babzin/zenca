@@ -130,12 +130,18 @@ export async function enablePushNotifications() {
 }
 
 export async function getExistingFcmToken() {
-  if (!isPushEnabledOnThisDevice()
-    || typeof Notification === 'undefined'
-    || Notification.permission !== 'granted'
-    || !isFirebaseMessagingConfigured()) {
+  if (!isPushEnabledOnThisDevice() || typeof Notification === 'undefined') return null;
+  if (Notification.permission !== 'granted') {
+    try {
+      await unregisterCurrentDevice('disable_push');
+    } catch (error) {
+      console.warn('Could not deactivate a browser-blocked push token:', error.message);
+    }
+    localStorage.removeItem(PUSH_ENABLED_KEY);
     return null;
   }
+  if (!isFirebaseMessagingConfigured()) return null;
+
   const sdk = await getFirebaseMessagingSdk();
   const registration = await getServiceWorkerRegistration();
   return sdk.getToken(sdk.messaging, {

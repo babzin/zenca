@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(40);
+select plan(41);
 
 select has_column('public', 'alerts', 'severity', 'alerts record a validated severity');
 select has_column('public', 'alerts', 'client_request_id', 'alerts support client idempotency keys');

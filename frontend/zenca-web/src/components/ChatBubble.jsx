@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { sendChatMessage, getChatMessages, subscribeToChat } from '../services/chat';
+import { useAuth } from '../hooks/useAuth';
 
 export default function ChatBubble({ alertId, isGuardian = false }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -7,8 +8,7 @@ export default function ChatBubble({ alertId, isGuardian = false }) {
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const messagesEndRef = useRef(null);
-
-  const senderType = isGuardian ? 'guardian' : 'victim';
+  const { user } = useAuth();
 
   // Load messages on open
   useEffect(() => {
@@ -42,7 +42,7 @@ export default function ChatBubble({ alertId, isGuardian = false }) {
     if (!input.trim()) return;
     setLoading(true);
     try {
-      await sendChatMessage(alertId, senderType, input.trim());
+      await sendChatMessage(alertId, input.trim());
       setInput('');
     } catch (err) {
       alert('Failed to send message: ' + err.message);
@@ -69,7 +69,7 @@ export default function ChatBubble({ alertId, isGuardian = false }) {
           <div className="bg-primary text-white px-4 py-2 flex justify-between items-center">
             <span className="font-semibold">Chat</span>
             <span className="text-xs opacity-80">
-              {isGuardian ? 'Guardian' : 'Victim'}
+              {isGuardian ? 'Guardian' : 'Citizen / responder'}
             </span>
           </div>
 
@@ -82,13 +82,13 @@ export default function ChatBubble({ alertId, isGuardian = false }) {
                 <div
                   key={msg.id}
                   className={`max-w-[80%] p-2 rounded-lg text-sm ${
-                    msg.sender_type === senderType
+                    msg.sender_user_id === user?.id
                       ? 'bg-primary text-white self-end ml-auto'
                       : 'bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-200 self-start'
                   }`}
                 >
                   <p className="text-xs opacity-70 mb-1">
-                    {msg.sender_type === 'guardian' ? '🛡️ Guardian' : '👤 Victim'}
+                    {msg.sender_type === 'guardian' ? '🛡️ Guardian' : msg.sender_type === 'agency_staff' ? '🏢 Agency staff' : msg.sender_type === 'platform_admin' ? '🛠️ Zenca staff' : '👤 Citizen'}
                   </p>
                   {msg.message}
                   <p className="text-[10px] opacity-50 mt-1 text-right">

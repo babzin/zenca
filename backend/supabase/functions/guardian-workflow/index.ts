@@ -2,6 +2,7 @@
 // The caller identity is always derived from the verified Supabase JWT.
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.112.2';
+import { invokeNotificationWorker } from '../_shared/notificationWorker.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': Deno.env.get('APP_ORIGIN') ?? '*',
@@ -153,7 +154,29 @@ serve(async (req: Request) => {
       console.error('Guardian alert transition failed:', error.code);
       return json({ error: mapped.message }, mapped.status);
     }
-    return json(data);
+
+    let notificationQueue: Record<string, unknown> = { status: 'not_attempted', queued: 0 };
+    const alertId = data?.alert_id;
+    if (validUuid(alertId)) {
+      const { data: queued, error: queueError } = await admin.rpc('enqueue_alert_notifications', {
+        p_alert_id: alertId,
+        p_event_type: 'guardian_status_updated',
+        p_actor_user_id: user.id,
+      });
+      if (queueError) {
+        console.error('Guardian status notification enqueue failed:', queueError.code);
+        notificationQueue = { status: 'enqueue_failed', queued: 0 };
+      } else {
+        const workerResult = await invokeNotificationWorker(supabaseUrl, 50);
+        notificationQueue = {
+          status: 'queued',
+          queued: Number(queued?.queued ?? 0),
+          dispatch: workerResult.ok ? 'worker_invoked' : 'pending_worker',
+          accepted: Number(workerResult.data?.accepted ?? 0),
+        };
+      }
+    }
+    return json({ ...data, notification_queue: notificationQueue });
   } catch (error) {
     console.error('Guardian workflow request failed:', error instanceof Error ? error.message : 'unknown');
     return json({ error: 'Invalid guardian workflow request' }, 400);

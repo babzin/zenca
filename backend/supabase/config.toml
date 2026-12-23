@@ -62,3 +62,15 @@ verify_jwt = true
 
 [functions.update-guardian-location]
 verify_jwt = true
+
+[functions.process-notification-queue]
+verify_jwt = false
+
+[functions.unregister-device]
+verify_jwt = true
+
+[functions.update-device-location]
+verify_jwt = true
+
+[functions.chat-messages]
+verify_jwt = true

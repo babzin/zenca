@@ -1,39 +1,24 @@
 import { supabase } from './supabase';
 
-const EDGE_URL = import.meta.env.VITE_SUPABASE_EDGE_FUNCTION_URL;
-
-export const sendChatMessage = async (alertId, senderType, message) => {
-  const res = await fetch(`${EDGE_URL}/chat-messages`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
+export const sendChatMessage = async (alertId, message) => {
+  const { data, error } = await supabase.functions.invoke('chat-messages', {
+    body: {
       action: 'send',
       alert_id: alertId,
-      sender_type: senderType,
       message,
-    }),
+    },
   });
-  if (!res.ok) {
-    const err = await res.json();
-    throw new Error(err.error || 'Failed to send message');
-  }
-  return res.json();
+  if (error) throw new Error(error.message || 'Failed to send message.');
+  if (!data?.success) throw new Error(data?.error || 'Failed to send message.');
+  return data.message;
 };
 
 export const getChatMessages = async (alertId) => {
-  const res = await fetch(`${EDGE_URL}/chat-messages`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      action: 'get',
-      alert_id: alertId,
-    }),
+  const { data, error } = await supabase.functions.invoke('chat-messages', {
+    body: { action: 'get', alert_id: alertId },
   });
-  if (!res.ok) {
-    const err = await res.json();
-    throw new Error(err.error || 'Failed to fetch messages');
-  }
-  const data = await res.json();
+  if (error) throw new Error(error.message || 'Failed to load messages.');
+  if (!data?.success) throw new Error(data?.error || 'Failed to load messages.');
   return data.messages || [];
 };
 
@@ -48,13 +33,9 @@ export const subscribeToChat = (alertId, onMessage) => {
         table: 'chat_messages',
         filter: `alert_id=eq.${alertId}`,
       },
-      (payload) => {
-        onMessage(payload.new);
-      }
+      (payload) => onMessage(payload.new),
     )
     .subscribe();
 
-  return () => {
-    supabase.removeChannel(channel);
-  };
+  return () => supabase.removeChannel(channel);
 };

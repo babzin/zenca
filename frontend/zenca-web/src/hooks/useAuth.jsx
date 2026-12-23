@@ -6,7 +6,9 @@ import {
   registerCurrentDevice,
   removeDeviceUUIDForUser,
   setDeviceUUIDForUser,
+  unregisterCurrentDevice,
 } from '../services/device';
+import { getExistingFcmToken, syncDeviceLocationIfGranted } from '../services/notifications';
 
 const AuthContext = createContext();
 
@@ -17,6 +19,22 @@ export const AuthProvider = ({ children }) => {
   const [deviceReady, setDeviceReady] = useState(false);
   const [deviceError, setDeviceError] = useState(null);
   const [deviceRegistering, setDeviceRegistering] = useState(false);
+
+  const registerDeviceWithExistingPush = async () => {
+    let fcmToken = null;
+    try {
+      fcmToken = await getExistingFcmToken();
+    } catch (error) {
+      console.warn('Existing push registration could not be refreshed:', error.message);
+    }
+    const result = await registerCurrentDevice({ fcmToken });
+    if (fcmToken) {
+      await syncDeviceLocationIfGranted().catch((error) => {
+        console.warn('Device location refresh is pending:', error.message);
+      });
+    }
+    return result;
+  };
 
   useEffect(() => {
     let mounted = true;
@@ -52,7 +70,7 @@ export const AuthProvider = ({ children }) => {
         if (mounted) setUser(userData.user);
 
         try {
-          await registerCurrentDevice();
+          await registerDeviceWithExistingPush();
           if (mounted) {
             setDeviceReady(true);
             setDeviceError(null);
@@ -84,7 +102,7 @@ export const AuthProvider = ({ children }) => {
     setDeviceRegistering(true);
     setDeviceError(null);
     try {
-      const result = await registerCurrentDevice();
+      const result = await registerDeviceWithExistingPush();
       setDeviceReady(true);
       return result;
     } catch (error) {
@@ -153,7 +171,7 @@ export const AuthProvider = ({ children }) => {
         setUser(guestUser);
         setAuthError(error);
         try {
-          await registerCurrentDevice();
+          await registerDeviceWithExistingPush();
           setDeviceReady(true);
           setDeviceError(null);
         } catch (registrationError) {
@@ -224,6 +242,10 @@ export const AuthProvider = ({ children }) => {
     if (data.user?.is_anonymous === true) {
       throw new Error('Secure your guest account with an email before signing out. Guest sessions cannot be recovered after sign-out.');
     }
+
+    // Revoke this installation before signing out so its push token cannot
+    // continue receiving alerts intended for the previous account.
+    await unregisterCurrentDevice('revoke_device', data.user.id);
 
     const { error } = await supabase.auth.signOut();
     if (error) throw error;

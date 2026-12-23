@@ -1,5 +1,6 @@
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.112.2';
+import { invokeNotificationWorker } from '../_shared/notificationWorker.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': Deno.env.get('APP_ORIGIN') ?? '*',
@@ -30,6 +31,43 @@ function rpcError(error: { code?: string; details?: string }) {
     return { status: 429, message: 'Too many new alerts were submitted recently. If this is a new emergency, contact local emergency services directly.' };
   }
   return { status: 500, message: 'The alert operation could not be completed.' };
+}
+
+async function queueAndDispatchNotifications(
+  admin: any,
+  supabaseUrl: string,
+  alertId: string,
+  eventType: string,
+  actorUserId: string,
+) {
+  const { data: queued, error: queueError } = await admin.rpc('enqueue_alert_notifications', {
+    p_alert_id: alertId,
+    p_event_type: eventType,
+    p_actor_user_id: actorUserId,
+  });
+  if (queueError) {
+    console.error('Notification enqueue failed:', queueError.code);
+    return { status: 'enqueue_failed', queued: 0, dispatch: 'not_attempted' };
+  }
+
+  const workerResult = await invokeNotificationWorker(supabaseUrl, 50);
+  if (!workerResult.ok) {
+    console.warn('Notification worker was not available; deliveries remain queued:', workerResult.error);
+    return {
+      status: 'queued',
+      queued: Number(queued?.queued ?? 0),
+      dispatch: 'pending_worker',
+    };
+  }
+  const workerData = workerResult.data ?? {};
+  return {
+    status: 'queued',
+    queued: Number(queued?.queued ?? 0),
+    dispatch: 'worker_invoked',
+    processed: Number(workerData.claimed ?? 0),
+    accepted: Number(workerData.accepted ?? 0),
+    retried: Number(workerData.retried ?? 0),
+  };
 }
 
 serve(async (req: Request) => {
@@ -132,6 +170,10 @@ serve(async (req: Request) => {
         }
       }
 
+      const notificationQueue = validUuid(alertId)
+        ? await queueAndDispatchNotifications(admin, supabaseUrl, alertId, 'alert_created', authData.user.id)
+        : { status: 'not_attempted', queued: 0, dispatch: 'not_attempted' };
+
       return json({
         success: true,
         alert_id: alertId,
@@ -139,6 +181,7 @@ serve(async (req: Request) => {
         duplicate: data?.duplicate === true,
         idempotent_replay: data?.idempotent_replay === true,
         guardian_matching: guardianMatching,
+        notification_queue: notificationQueue,
       });
     }
 
@@ -159,7 +202,15 @@ serve(async (req: Request) => {
         console.error('Emergency alert transition rejected:', error.code);
         return json({ error: mapped.message }, mapped.status);
       }
-      return json({ success: true, ...data });
+      const notificationEvent = body.action === 'cancel' ? 'alert_cancelled' : 'alert_resolved';
+      const notificationQueue = await queueAndDispatchNotifications(
+        admin,
+        supabaseUrl,
+        body.alert_id,
+        notificationEvent,
+        authData.user.id,
+      );
+      return json({ success: true, ...data, notification_queue: notificationQueue });
     }
 
     return json({ error: 'Unknown alert action.' }, 400);

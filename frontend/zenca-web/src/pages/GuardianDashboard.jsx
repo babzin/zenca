@@ -100,7 +100,7 @@ export default function GuardianDashboard() {
         alert.id === guardianAlertId ? { ...alert, status: 'accepted' } : alert
       ));
       showToast.success('Alert accepted. Review the incident details and follow your organization’s safety procedures.');
-      if (data.alert_id) navigate(`/alert/${data.alert_id}`, { state: { isGuardian: true } });
+      if (data.alert_id) navigate(`/alert/${data.alert_id}`);
     } catch (error) {
       showToast.error(error.message || 'Could not accept this alert.');
     }

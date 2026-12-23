@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(14);
+select plan(15);
 
 select ok(has_function_privilege('service_role',
   'public.merge_anonymous_account(uuid,uuid)', 'EXECUTE'),

@@ -8,6 +8,10 @@ export const saveNotification = async (notification) => {
   try {
     let history = await encryptedStorage.getItem(STORAGE_KEY);
     let parsed = history ? JSON.parse(history) : [];
+    if (!Array.isArray(parsed)) parsed = [];
+    if (notification?.notificationId) {
+      parsed = parsed.filter((item) => item.notificationId !== notification.notificationId);
+    }
     parsed.unshift({
       ...notification,
       receivedAt: Date.now(),

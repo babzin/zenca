@@ -62,6 +62,21 @@ export default function GuardianDashboard() {
               showToast.info('New incoming alert.');
             }
           )
+          .on(
+            'postgres_changes',
+            {
+              event: 'UPDATE',
+              schema: 'public',
+              table: 'guardian_alerts',
+              filter: `guardian_user_id=eq.${user.id}`,
+            },
+            (payload) => {
+              if (!active) return;
+              setAlerts((previous) => previous.map((item) =>
+                item.id === payload.new.id ? { ...item, ...payload.new } : item
+              ));
+            }
+          )
           .subscribe();
 
         const existing = await getGuardianAlerts();

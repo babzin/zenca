@@ -25,7 +25,7 @@ create index if not exists citizen_devices_user_id_idx
   on public.citizen_devices(user_id);
 
 create table if not exists public.device_tokens (
-  id uuid primary key default extensions.gen_random_uuid(),
+  id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   device_uuid uuid not null references public.citizen_devices(device_uuid) on delete cascade,
   fcm_token text not null,
@@ -50,7 +50,7 @@ create index if not exists device_tokens_location_gix
 -- ---------------------------------------------------------------------------
 
 create table if not exists public.alerts (
-  id uuid primary key default extensions.gen_random_uuid(),
+  id uuid primary key default gen_random_uuid(),
   user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
   device_uuid uuid not null,
   text text,
@@ -79,7 +79,7 @@ create index if not exists alerts_location_gix
   on public.alerts using gist(location);
 
 create table if not exists public.trusted_contacts (
-  id uuid primary key default extensions.gen_random_uuid(),
+  id uuid primary key default gen_random_uuid(),
   user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
   device_uuid uuid not null,
   name text not null,
@@ -104,7 +104,7 @@ create index if not exists trusted_contacts_user_id_idx
 -- ---------------------------------------------------------------------------
 
 create table if not exists public.guardian_applications (
-  id uuid primary key default extensions.gen_random_uuid(),
+  id uuid primary key default gen_random_uuid(),
   user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
   device_uuid uuid not null,
   full_name text not null,
@@ -138,7 +138,7 @@ create index if not exists guardian_applications_status_created_at_idx
   on public.guardian_applications(status, created_at desc);
 
 create table if not exists public.guardians (
-  id uuid primary key default extensions.gen_random_uuid(),
+  id uuid primary key default gen_random_uuid(),
   user_id uuid not null unique references auth.users(id) on delete cascade,
   device_uuid uuid not null unique,
   full_name text not null,
@@ -171,7 +171,7 @@ create index if not exists guardians_location_gix
 -- ---------------------------------------------------------------------------
 
 create table if not exists public.guardian_alerts (
-  id uuid primary key default extensions.gen_random_uuid(),
+  id uuid primary key default gen_random_uuid(),
   alert_id uuid not null references public.alerts(id) on delete cascade,
   guardian_id uuid not null references public.guardians(id) on delete cascade,
   guardian_user_id uuid not null references auth.users(id) on delete cascade,
@@ -192,7 +192,7 @@ create index if not exists guardian_alerts_alert_status_idx
   on public.guardian_alerts(alert_id, status);
 
 create table if not exists public.agencies (
-  id uuid primary key default extensions.gen_random_uuid(),
+  id uuid primary key default gen_random_uuid(),
   name text not null,
   agency_type text not null default 'other',
   phone text,
@@ -214,7 +214,7 @@ create table if not exists public.staff_members (
 );
 
 create table if not exists public.chat_messages (
-  id uuid primary key default extensions.gen_random_uuid(),
+  id uuid primary key default gen_random_uuid(),
   alert_id uuid not null references public.alerts(id) on delete cascade,
   sender_user_id uuid not null references auth.users(id) on delete cascade,
   sender_type text not null check (sender_type in ('citizen', 'guardian', 'agency_staff', 'platform_admin')),
@@ -227,7 +227,7 @@ create index if not exists chat_messages_alert_created_idx
   on public.chat_messages(alert_id, created_at);
 
 create table if not exists public.notification_deliveries (
-  id uuid primary key default extensions.gen_random_uuid(),
+  id uuid primary key default gen_random_uuid(),
   alert_id uuid references public.alerts(id) on delete set null,
   recipient_user_id uuid references auth.users(id) on delete set null,
   device_token_id uuid references public.device_tokens(id) on delete set null,
@@ -246,7 +246,7 @@ create index if not exists notification_deliveries_status_created_idx
   where status in ('queued', 'failed');
 
 create table if not exists public.audit_logs (
-  id uuid primary key default extensions.gen_random_uuid(),
+  id uuid primary key default gen_random_uuid(),
   actor_user_id uuid references auth.users(id) on delete set null,
   action text not null,
   entity_type text not null,
@@ -264,7 +264,7 @@ create index if not exists audit_logs_actor_idx
   on public.audit_logs(actor_user_id, created_at desc);
 
 create table if not exists public.error_logs (
-  id uuid primary key default extensions.gen_random_uuid(),
+  id uuid primary key default gen_random_uuid(),
   service text not null,
   error_message text not null,
   alert_id uuid references public.alerts(id) on delete set null,
@@ -454,6 +454,21 @@ create policy chat_messages_select_participant
 -- guardian writes, assignments, staff provisioning, notifications, audit logs
 -- or operational error logs. Trusted Edge Functions/service-role operations
 -- will own those transitions in subsequent phases.
+
+-- Remove any permissive default grants for the roles used by browser clients.
+-- Only the explicit column/table grants below are reintroduced.
+revoke all on public.citizen_devices, public.device_tokens, public.alerts,
+  public.trusted_contacts, public.guardian_applications, public.guardians,
+  public.guardian_alerts, public.agencies, public.staff_members,
+  public.chat_messages, public.notification_deliveries, public.audit_logs,
+  public.error_logs from anon, authenticated;
+
+-- The service role is used only by trusted Edge Functions and deployment tooling.
+grant all on public.citizen_devices, public.device_tokens, public.alerts,
+  public.trusted_contacts, public.guardian_applications, public.guardians,
+  public.guardian_alerts, public.agencies, public.staff_members,
+  public.chat_messages, public.notification_deliveries, public.audit_logs,
+  public.error_logs to service_role;
 
 -- Table grants are intentionally narrower than the underlying table schema.
 grant select on public.citizen_devices to authenticated;

@@ -32,6 +32,44 @@ function rpcError(error: { code?: string; details?: string }) {
   return { status: 500, message: 'The alert operation could not be completed.' };
 }
 
+async function queueAndDispatchNotifications(
+  admin: ReturnType<typeof createClient>,
+  alertId: string,
+  eventType: string,
+  actorUserId: string,
+) {
+  const { data: queued, error: queueError } = await admin.rpc('enqueue_alert_notifications', {
+    p_alert_id: alertId,
+    p_event_type: eventType,
+    p_actor_user_id: actorUserId,
+  });
+  if (queueError) {
+    console.error('Notification enqueue failed:', queueError.code);
+    return { status: 'enqueue_failed', queued: 0, dispatch: 'not_attempted' };
+  }
+
+  const { data: workerData, error: workerError } = await admin.functions.invoke('process-notification-queue', {
+    body: { limit: 50 },
+  });
+  if (workerError) {
+    console.warn('Notification worker was not available; deliveries remain queued:', workerError.message);
+    return {
+      status: 'queued',
+      queued: Number(queued?.queued ?? 0),
+      dispatch: 'pending_worker',
+    };
+  }
+
+  return {
+    status: 'queued',
+    queued: Number(queued?.queued ?? 0),
+    dispatch: 'worker_invoked',
+    processed: Number(workerData?.claimed ?? 0),
+    accepted: Number(workerData?.accepted ?? 0),
+    retried: Number(workerData?.retried ?? 0),
+  };
+}
+
 serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
@@ -132,6 +170,10 @@ serve(async (req: Request) => {
         }
       }
 
+      const notificationQueue = validUuid(alertId)
+        ? await queueAndDispatchNotifications(admin, alertId, 'alert_created', authData.user.id)
+        : { status: 'not_attempted', queued: 0, dispatch: 'not_attempted' };
+
       return json({
         success: true,
         alert_id: alertId,
@@ -139,6 +181,7 @@ serve(async (req: Request) => {
         duplicate: data?.duplicate === true,
         idempotent_replay: data?.idempotent_replay === true,
         guardian_matching: guardianMatching,
+        notification_queue: notificationQueue,
       });
     }
 
@@ -159,7 +202,14 @@ serve(async (req: Request) => {
         console.error('Emergency alert transition rejected:', error.code);
         return json({ error: mapped.message }, mapped.status);
       }
-      return json({ success: true, ...data });
+      const notificationEvent = body.action === 'cancel' ? 'alert_cancelled' : 'alert_resolved';
+      const notificationQueue = await queueAndDispatchNotifications(
+        admin,
+        body.alert_id,
+        notificationEvent,
+        authData.user.id,
+      );
+      return json({ success: true, ...data, notification_queue: notificationQueue });
     }
 
     return json({ error: 'Unknown alert action.' }, 400);

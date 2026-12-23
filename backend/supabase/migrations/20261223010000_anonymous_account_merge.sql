@@ -102,6 +102,15 @@ begin
     raise exception 'Target account must be a permanent account' using errcode = '42501';
   end if;
 
+  if exists (
+    select 1 from public.audit_logs al
+    where al.actor_user_id = target_user_id
+      and al.action = 'anonymous_account_merged'
+      and al.entity_id = source_user_id
+  ) then
+    return jsonb_build_object('already_merged', true);
+  end if;
+
   -- Anonymous identities must never carry staff privileges. Refuse the merge
   -- rather than silently transferring an unexpected privileged membership.
   if exists (select 1 from public.staff_members sm where sm.user_id = source_user_id) then

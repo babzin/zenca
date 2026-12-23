@@ -86,7 +86,7 @@ export const RoleProvider = ({ children }) => {
     });
 
     return () => { cancelled = true; };
-  }, [user?.id, user?.is_anonymous]);
+  }, [user]);
 
   const switchRole = (newRole) => {
     if (availableRoles.includes(newRole)) setRole(newRole);

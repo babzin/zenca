@@ -2,7 +2,7 @@ import { assertEquals, assertStringIncludes } from 'https://deno.land/std@0.224.
 import { redactSensitiveText, sanitizeErrorMetadata } from './privacy.ts';
 
 Deno.test('redacts bearer tokens, JWTs, emails and phone numbers', () => {
-  const source = 'Bearer abc.def.ghi user@example.com +234 801 234 5678 eyJabcdefghijk.abcdefghijk.abcdefghijk access_token=secret-value device_uuid=00000000-0000-4000-8000-000000000999';
+  const source = 'Bearer abc.def.ghi user@example.com +234 801 234 5678 eyJabcdefghijk.abcdefghijk.abcdefghijk access_token=secret-value device_uuid=00000000-0000-4000-8000-000000000999 gps=6.524400,3.379200 https://example.com/?token=secret';
   const result = redactSensitiveText(source);
   assertStringIncludes(result, '[redacted bearer token]');
   assertStringIncludes(result, '[redacted email]');
@@ -10,7 +10,10 @@ Deno.test('redacts bearer tokens, JWTs, emails and phone numbers', () => {
   assertStringIncludes(result, '[redacted token]');
   assertStringIncludes(result, '[redacted credential]');
   assertStringIncludes(result, '[redacted id]');
-  if (result.includes('user@example.com') || result.includes('abc.def.ghi') || result.includes('00000000-0000-4000-8000-000000000999')) {
+  assertStringIncludes(result, '[redacted coordinates]');
+  assertStringIncludes(result, '[redacted url]');
+  if (result.includes('user@example.com') || result.includes('abc.def.ghi')
+    || result.includes('00000000-0000-4000-8000-000000000999') || result.includes('example.com')) {
     throw new Error('Sensitive value remained in sanitized text');
   }
 });

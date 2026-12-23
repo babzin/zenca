@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(43);
+select plan(45);
 
 select has_table('public', 'citizen_devices', 'citizen device ownership table exists');
 select has_table('public', 'device_tokens', 'private push token table exists');
@@ -75,12 +75,14 @@ select ok(has_table_privilege('service_role', 'public.device_tokens', 'SELECT'),
 insert into auth.users (id, aud, role, email, encrypted_password)
 values
   ('00000000-0000-4000-8000-000000000001', 'authenticated', 'authenticated', 'phase2-user1@example.invalid', ''),
-  ('00000000-0000-4000-8000-000000000002', 'authenticated', 'authenticated', 'phase2-user2@example.invalid', '');
+  ('00000000-0000-4000-8000-000000000002', 'authenticated', 'authenticated', 'phase2-user2@example.invalid', ''),
+  ('00000000-0000-4000-8000-000000000003', 'authenticated', 'authenticated', 'phase2-user3@example.invalid', '');
 
 insert into public.citizen_devices (device_uuid, user_id, platform)
 values
   ('00000000-0000-4000-8000-000000000011', '00000000-0000-4000-8000-000000000001', 'web'),
-  ('00000000-0000-4000-8000-000000000012', '00000000-0000-4000-8000-000000000002', 'web');
+  ('00000000-0000-4000-8000-000000000012', '00000000-0000-4000-8000-000000000002', 'web'),
+  ('00000000-0000-4000-8000-000000000013', '00000000-0000-4000-8000-000000000003', 'web');
 
 insert into public.guardians (user_id, device_uuid, full_name, phone, is_verified)
 values ('00000000-0000-4000-8000-000000000001',
@@ -94,6 +96,19 @@ values ('00000000-0000-4000-8000-000000000001', 'agency_staff');
 insert into public.guardian_applications (user_id, device_uuid, full_name, phone)
 values ('00000000-0000-4000-8000-000000000001',
         '00000000-0000-4000-8000-000000000011', 'Applicant One', '+2348000000003');
+
+insert into public.alerts (user_id, device_uuid, text, category, location)
+values ('00000000-0000-4000-8000-000000000002',
+        '00000000-0000-4000-8000-000000000012',
+        'Assigned guardian test alert', 'other',
+        extensions.st_setsrid(extensions.st_makepoint(3.3800, 6.5250), 4326)::extensions.geography);
+
+insert into public.guardian_alerts (alert_id, guardian_id, guardian_user_id, guardian_device_uuid)
+select a.id, g.id, g.user_id, g.device_uuid
+from public.alerts a
+cross join public.guardians g
+where a.text = 'Assigned guardian test alert'
+  and g.user_id = '00000000-0000-4000-8000-000000000001';
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000001', true);
@@ -116,6 +131,9 @@ select (public.save_trusted_contact(
 select is((select count(*)::integer from public.alerts
   where text = 'Owner-only test alert'), 1,
   'alert owner can read their own alert');
+select is((select count(*)::integer from public.alerts
+  where text = 'Assigned guardian test alert'), 1,
+  'an assigned guardian can read the alert they are responsible for');
 select is((select count(*)::integer from public.trusted_contacts), 1,
   'citizen can read their own trusted contacts');
 select is((select count(*)::integer from public.guardian_applications), 1,
@@ -127,7 +145,8 @@ select is((select count(*)::integer from public.staff_members), 1,
 
 select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000002', true);
 
-select is((select count(*)::integer from public.alerts), 0,
+select is((select count(*)::integer from public.alerts
+  where text = 'Owner-only test alert'), 0,
   'another authenticated user cannot read the first user alert');
 select is((select count(*)::integer from public.trusted_contacts), 0,
   'another authenticated user cannot read the first user contacts');
@@ -137,6 +156,13 @@ select is((select count(*)::integer from public.guardians), 0,
   'another authenticated user cannot read the first user guardian profile');
 select is((select count(*)::integer from public.staff_members), 0,
   'another authenticated user cannot read the first user staff role');
+
+select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000003', true);
+select is((select count(*)::integer from public.alerts
+  where text = 'Assigned guardian test alert'), 0,
+  'an unrelated authenticated user cannot read an alert assigned to someone else');
+
+select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000002', true);
 select is((select count(*)::integer from public.nearby_alerts(6.5244, 3.3792, 1000, 20, 0)), 1,
   'nearby-alert RPC exposes only the bounded matching result');
 select ok((

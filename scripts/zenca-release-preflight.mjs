@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const REQUIRED_FUNCTIONS = [
+  "register-device", "merge-anonymous-account", "send-private",
   "guardian-workflow", "guardian-admin", "alert-workflow", "broadcast-alert",
   "update-guardian-availability", "update-guardian-location",
   "process-notification-queue", "unregister-device", "update-device-location",

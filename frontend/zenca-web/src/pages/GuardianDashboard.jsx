@@ -104,31 +104,39 @@ export default function GuardianDashboard() {
 
     let lastSentAt = 0;
     let permissionFailureShown = false;
-    const watchId = navigator.geolocation.watchPosition(
-      (position) => {
-        const now = Date.now();
-        if (now - lastSentAt < 30000) return;
-        lastSentAt = now;
-        updateGuardianLocation(position.coords.latitude, position.coords.longitude)
-          .catch((error) => console.warn('Guardian location refresh failed:', error.message));
-      },
-      async (error) => {
-        console.warn('Guardian GPS update failed:', error.message);
-        if (error.code === error.PERMISSION_DENIED && !permissionFailureShown) {
-          permissionFailureShown = true;
-          try {
-            await updateGuardianAvailability(false);
-            setAvailability(false);
-            showToast.error('Location permission was removed. You have been set offline.');
-          } catch (updateError) {
-            showToast.error(updateError.message || 'Could not disable guardian availability.');
-          }
-        }
-      },
-      { enableHighAccuracy: false, maximumAge: 15000, timeout: 15000 },
-    );
+    const handleLocation = (position) => {
+      const now = Date.now();
+      if (now - lastSentAt < 30000) return;
+      lastSentAt = now;
+      updateGuardianLocation(position.coords.latitude, position.coords.longitude)
+        .catch((error) => console.warn('Guardian location refresh failed:', error.message));
+    };
 
-    return () => navigator.geolocation.clearWatch(watchId);
+    const handleLocationError = async (error) => {
+      console.warn('Guardian GPS update failed:', error.message);
+      if (error.code === error.PERMISSION_DENIED && !permissionFailureShown) {
+        permissionFailureShown = true;
+        try {
+          await updateGuardianAvailability(false);
+          setAvailability(false);
+          showToast.error('Location permission was removed. You have been set offline.');
+        } catch (updateError) {
+          showToast.error(updateError.message || 'Could not disable guardian availability.');
+        }
+      }
+    };
+
+    const options = { enableHighAccuracy: false, maximumAge: 15000, timeout: 15000 };
+    const watchId = navigator.geolocation.watchPosition(handleLocation, handleLocationError, options);
+    const refreshId = window.setInterval(() => {
+      navigator.geolocation.getCurrentPosition(handleLocation, handleLocationError, options);
+    }, 60000);
+    navigator.geolocation.getCurrentPosition(handleLocation, handleLocationError, options);
+
+    return () => {
+      navigator.geolocation.clearWatch(watchId);
+      window.clearInterval(refreshId);
+    };
   }, [availability, user?.id]);
 
   const getCurrentGpsPosition = () => new Promise((resolve, reject) => {

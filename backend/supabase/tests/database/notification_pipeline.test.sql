@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(43);
+select plan(42);
 
 select ok(not has_table_privilege('authenticated', 'public.notification_deliveries', 'SELECT'),
   'notification delivery records are private to trusted backend code');

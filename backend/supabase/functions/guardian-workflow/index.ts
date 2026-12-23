@@ -2,6 +2,7 @@
 // The caller identity is always derived from the verified Supabase JWT.
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.112.2';
+import { invokeNotificationWorker } from '../_shared/notificationWorker.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': Deno.env.get('APP_ORIGIN') ?? '*',
@@ -166,14 +167,12 @@ serve(async (req: Request) => {
         console.error('Guardian status notification enqueue failed:', queueError.code);
         notificationQueue = { status: 'enqueue_failed', queued: 0 };
       } else {
-        const { data: workerData, error: workerError } = await admin.functions.invoke('process-notification-queue', {
-          body: { limit: 50 },
-        });
+        const workerResult = await invokeNotificationWorker(supabaseUrl, 50);
         notificationQueue = {
           status: 'queued',
           queued: Number(queued?.queued ?? 0),
-          dispatch: workerError ? 'pending_worker' : 'worker_invoked',
-          accepted: Number(workerData?.accepted ?? 0),
+          dispatch: workerResult.ok ? 'worker_invoked' : 'pending_worker',
+          accepted: Number(workerResult.data?.accepted ?? 0),
         };
       }
     }

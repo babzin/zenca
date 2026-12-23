@@ -117,19 +117,15 @@ export default function Settings() {
     }
     setDeleteLoading(true);
     try {
-      if (!user?.is_anonymous) {
-        if (!user?.email || !deletePassword) {
-          throw new Error('Enter your account password to reauthenticate before deletion.');
-        }
-        const { error: reauthError } = await supabase.auth.signInWithPassword({
-          email: user.email,
-          password: deletePassword,
-        });
-        if (reauthError) throw new Error('Password verification failed. Your account was not deleted.');
+      if (!user?.is_anonymous && (!user?.email || !deletePassword)) {
+        throw new Error('Enter your account password to reauthenticate before deletion.');
       }
 
       const { data, error } = await supabase.functions.invoke('delete-account', {
-        body: { confirmation: 'DELETE_MY_ACCOUNT' },
+        body: {
+          confirmation: 'DELETE_MY_ACCOUNT',
+          ...(!user?.is_anonymous ? { password: deletePassword } : {}),
+        },
       });
       if (error || data?.success !== true) {
         throw new Error(data?.error || error?.message || 'Account deletion could not be completed.');

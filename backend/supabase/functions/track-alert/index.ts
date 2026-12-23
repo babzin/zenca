@@ -157,8 +157,10 @@ serve(async (req: Request) => {
       const locationUpdatedAtMs = typeof locationUpdatedAt === 'string' || typeof locationUpdatedAt === 'number'
         ? new Date(locationUpdatedAt).getTime()
         : Number.NaN;
+      const locationAgeMs = Date.now() - locationUpdatedAtMs;
       const locationIsFresh = Number.isFinite(locationUpdatedAtMs)
-        && locationUpdatedAtMs >= Date.now() - 5 * 60 * 1000;
+        && locationAgeMs >= 0
+        && locationAgeMs <= 5 * 60 * 1000;
 
       return {
         status: item.status,

@@ -1,6 +1,12 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { supabase } from '../services/supabase';
 import { encryptedStorage } from '../utils/encryptedStorage';
+import {
+  getDeviceUUID,
+  registerCurrentDevice,
+  removeDeviceUUIDForUser,
+  setDeviceUUIDForUser,
+} from '../services/device';
 
 const AuthContext = createContext();
 
@@ -8,35 +14,55 @@ export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState(null);
+  const [deviceReady, setDeviceReady] = useState(false);
+  const [deviceError, setDeviceError] = useState(null);
+  const [deviceRegistering, setDeviceRegistering] = useState(false);
 
   useEffect(() => {
     let mounted = true;
 
-    // Subscribe before restoring or creating a session so auth events are not missed.
     const { data: subscription } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (mounted) setUser(session?.user || null);
+      if (!mounted) return;
+      setUser(session?.user || null);
+      if (!session) setDeviceReady(false);
     });
 
     const initializeAuth = async () => {
-      // Local-data migration must not prevent access to emergency functionality.
       try {
-        await encryptedStorage.migrate();
-      } catch (error) {
-        console.warn('Local data migration failed:', error);
-      }
+        // Keep the existing local-data migration, but never use its static
+        // browser-side key as a security boundary for account credentials.
+        try {
+          await encryptedStorage.migrate();
+        } catch (error) {
+          console.warn('Legacy local-data migration could not be completed:', error);
+        }
 
-      try {
-        const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+        let { data: sessionData, error: sessionError } = await supabase.auth.getSession();
         if (sessionError) throw sessionError;
 
-        // Citizens skip visible login. Supabase still creates an authenticated
-        // identity so ownership policies can rely on auth.uid().
         if (!sessionData.session) {
-          const { data, error } = await supabase.auth.signInAnonymously();
-          if (error) throw error;
-          if (mounted) setUser(data.user || null);
-        } else if (mounted) {
-          setUser(sessionData.session.user || null);
+          const anonymousResult = await supabase.auth.signInAnonymously();
+          if (anonymousResult.error) throw anonymousResult.error;
+          sessionData = { session: anonymousResult.data.session };
+        }
+
+        const { data: userData, error: userError } = await supabase.auth.getUser();
+        if (userError || !userData.user) throw userError || new Error('No authenticated user is available.');
+
+        if (mounted) setUser(userData.user);
+
+        try {
+          await registerCurrentDevice();
+          if (mounted) {
+            setDeviceReady(true);
+            setDeviceError(null);
+          }
+        } catch (error) {
+          console.error('Device registration is pending:', error);
+          if (mounted) {
+            setDeviceReady(false);
+            setDeviceError(error);
+          }
         }
       } catch (error) {
         console.error('Failed to initialize Zenca session:', error);
@@ -54,36 +80,158 @@ export const AuthProvider = ({ children }) => {
     };
   }, []);
 
+  const retryDeviceRegistration = async () => {
+    setDeviceRegistering(true);
+    setDeviceError(null);
+    try {
+      const result = await registerCurrentDevice();
+      setDeviceReady(true);
+      return result;
+    } catch (error) {
+      setDeviceReady(false);
+      setDeviceError(error);
+      throw error;
+    } finally {
+      setDeviceRegistering(false);
+    }
+  };
+
   const login = async (email, password) => {
     setAuthError(null);
+
+    const { data: previousSessionData, error: previousSessionError } = await supabase.auth.getSession();
+    if (previousSessionError) throw previousSessionError;
+
+    const guestSession = previousSessionData.session;
+    const guestUser = guestSession?.user?.is_anonymous ? guestSession.user : null;
+    let guestDeviceUuid = null;
+
+    if (guestUser) {
+      try {
+        guestDeviceUuid = await getDeviceUUID(guestUser.id);
+      } catch (error) {
+        setAuthError(error);
+        throw new Error('The guest device could not be verified. Your current session has not been changed.');
+      }
+    }
+
     const { data, error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) {
       setAuthError(error);
       throw error;
     }
+
+    if (guestUser && guestSession?.access_token && guestDeviceUuid) {
+      try {
+        // Prepare the destination account's local device key before the
+        // server-side transfer. If anything fails, the guest session is restored.
+        setDeviceUUIDForUser(data.user.id, guestDeviceUuid);
+        const { data: mergeData, error: mergeError } = await supabase.functions.invoke(
+          'merge-anonymous-account',
+          { body: { guest_access_token: guestSession.access_token } }
+        );
+        if (mergeError || mergeData?.success !== true) {
+          throw mergeError || new Error(mergeData?.error || 'Guest data transfer was not confirmed.');
+        }
+      } catch (error) {
+        removeDeviceUUIDForUser(data.user.id);
+        const { error: restoreError } = await supabase.auth.setSession({
+          access_token: guestSession.access_token,
+          refresh_token: guestSession.refresh_token,
+        });
+        if (restoreError) {
+          console.error('Could not restore the original guest session:', restoreError);
+          setAuthError(restoreError);
+          throw new Error('Account transfer failed and the previous guest session could not be restored. Do not clear browser data; contact support.');
+        }
+        setUser(guestUser);
+        setDeviceReady(true);
+        setAuthError(error);
+        throw new Error('We could not safely transfer your guest data. Your original guest session has been restored; nothing was deleted.');
+      }
+    }
+
     setUser(data.user);
+    try {
+      await retryDeviceRegistration();
+    } catch (error) {
+      console.warn('Signed-in account is active, but device registration needs retry:', error);
+    }
     return data;
   };
 
   const signup = async (email, password) => {
     setAuthError(null);
-    const { data, error } = await supabase.auth.signUp({ email, password });
+    const { data: currentData, error: currentError } = await supabase.auth.getUser();
+    if (currentError || !currentData.user) throw currentError || new Error('An active guest session is required.');
+    if (currentData.user.is_anonymous !== true) {
+      throw new Error('You already have a permanent account. Use Settings to update your password.');
+    }
+
+    // updateUser links an email to the existing anonymous user ID. signUp()
+    // would create a second identity and strand the guest's existing records.
+    const { data: emailData, error: emailError } = await supabase.auth.updateUser({ email });
+    if (emailError) {
+      setAuthError(emailError);
+      throw emailError;
+    }
+
+    setUser(emailData.user);
+    if (emailData.user?.is_anonymous === true) {
+      return { user: emailData.user, confirmationRequired: true };
+    }
+
+    const { data: passwordData, error: passwordError } = await supabase.auth.updateUser({ password });
+    if (passwordError) {
+      setAuthError(passwordError);
+      throw passwordError;
+    }
+    setUser(passwordData.user);
+    return { user: passwordData.user, confirmationRequired: false };
+  };
+
+  const setPassword = async (password) => {
+    setAuthError(null);
+    const { data: currentData, error: currentError } = await supabase.auth.getUser();
+    if (currentError || !currentData.user || currentData.user.is_anonymous === true) {
+      throw currentError || new Error('Confirm your email before setting a password.');
+    }
+    const { data, error } = await supabase.auth.updateUser({ password });
     if (error) {
       setAuthError(error);
       throw error;
     }
     setUser(data.user);
-    return data;
+    return data.user;
   };
 
   const logout = async () => {
+    const { data, error: userError } = await supabase.auth.getUser();
+    if (userError) throw userError;
+    if (data.user?.is_anonymous === true) {
+      throw new Error('Secure your guest account with an email before signing out. Guest sessions cannot be recovered after sign-out.');
+    }
+
     const { error } = await supabase.auth.signOut();
     if (error) throw error;
     setUser(null);
+    setDeviceReady(false);
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, authError, login, signup, logout }}>
+    <AuthContext.Provider value={{
+      user,
+      loading,
+      authError,
+      deviceReady,
+      deviceError,
+      deviceRegistering,
+      retryDeviceRegistration,
+      login,
+      signup,
+      setPassword,
+      logout,
+    }}>
       {children}
     </AuthContext.Provider>
   );

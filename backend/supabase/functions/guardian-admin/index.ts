@@ -66,8 +66,8 @@ serve(async (req: Request) => {
       global: { headers: { Authorization: authorization } },
     });
     const { data: authData, error: authError } = await authClient.auth.getUser();
-    if (authError || !authData.user || authData.user.is_anonymous === true) {
-      return json({ error: 'A permanent administrator account is required' }, 401);
+    if (authError || !authData.user || authData.user.is_anonymous === true || !authData.user.email_confirmed_at) {
+      return json({ error: 'A permanent administrator account with a verified email is required' }, 401);
     }
 
     const admin = createClient(supabaseUrl, serviceRoleKey, {

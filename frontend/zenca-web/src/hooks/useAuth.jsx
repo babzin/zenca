@@ -245,9 +245,7 @@ export const AuthProvider = ({ children }) => {
 
     // Revoke this installation before signing out so its push token cannot
     // continue receiving alerts intended for the previous account.
-    if (deviceReady) {
-      await unregisterCurrentDevice('revoke_device', data.user.id);
-    }
+    await unregisterCurrentDevice('revoke_device', data.user.id);
 
     const { error } = await supabase.auth.signOut();
     if (error) throw error;

@@ -5,6 +5,7 @@ import { parsePostgisPoint } from '../utils/geo';
 import { cancelAlert, resolveAlert } from '../services/alerts';
 import ChatBubble from '../components/ChatBubble';
 import ZencaLoader from '../components/ZencaLoader';
+import { showToast } from '../utils/toast';
 
 export default function AlertDetail() {
   const { id } = useParams();
@@ -86,8 +87,9 @@ export default function AlertDetail() {
         ? await cancelAlert(id)
         : await resolveAlert(id);
       setAlert((current) => current ? { ...current, status: result.status } : current);
+      showToast.success(action === 'cancel' ? 'Alert cancelled.' : 'Alert marked as resolved.');
     } catch (error) {
-      setLoadError(error.message || `Could not ${action} this alert.`);
+      showToast.error(error.message || `Could not ${action} this alert.`);
     } finally {
       setActionLoading(false);
     }

@@ -79,6 +79,7 @@ The website repository adds `privacy.html`, linked from the public homepage. It 
 - Deno tests for token/PII redaction and strict error-metadata allowlisting.
 - CI now type-checks `log-error` and `delete-account`, and runs the privacy-helper tests.
 - Existing frontend production build and complete migration/pgTAP suite remain in the CI gate.
+- The frontend dependency audit identified six advisories (one moderate, four high and one critical). Direct dependencies and the lockfile were updated to patched releases: Axios 1.23.0, React Router 7.18.8, Vite 8.4.5, plus patched `follow-redirects`, `source-map-js`, Rolldown and PostCSS transitive packages. The audit-fix validation reported zero vulnerabilities; CI now runs `npm audit --audit-level=high` against the committed lockfile.
 - Website CI checks local privacy-policy links, provider disclosures, account-deletion wording and all published retention periods.
 
 ## Deployment prerequisites and limits

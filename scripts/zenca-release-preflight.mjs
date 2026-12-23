@@ -35,7 +35,7 @@ export async function runChecks(root) {
     const match = config.match(section);
     check(Boolean(match), `Missing Supabase function config: ${name}`);
     if (!match) continue;
-    const jwt = match[1].match(/^\\s*verify_jwt\\s*=\\s*(true|false)\\s*$/m)?.[1];
+    const jwt = match[1].match(/^\s*verify_jwt\s*=\s*(true|false)\s*$/m)?.[1];
     check(Boolean(jwt), `Missing verify_jwt setting: ${name}`);
     check(name === "process-notification-queue" ? jwt === "false" : jwt === "true",
       `Unexpected verify_jwt setting for ${name}`);
@@ -48,7 +48,7 @@ export async function runChecks(root) {
   try { migrations = (await readdir(migrationDir)).filter(n => n.endsWith(".sql")).sort(); }
   catch { errors.push("Missing backend/supabase/migrations directory"); }
   check(migrations.length > 0, "No SQL migrations found");
-  check(migrations.every(n => /^\\d{14}_[a-z0-9_]+\\.sql$/.test(n)),
+  check(migrations.every(n => /^\d{14}_[a-z0-9_]+\.sql$/.test(n)),
     "Migration filenames must use unique 14-digit timestamps and lowercase descriptions");
   check(new Set(migrations.map(n => n.slice(0, 14))).size === migrations.length,
     "Migration timestamps must be unique");

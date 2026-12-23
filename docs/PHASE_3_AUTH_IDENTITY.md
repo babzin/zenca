@@ -2,7 +2,7 @@
 
 **Scope:** core PWA/backend, standalone tracker, and administrator interface.  
 **Branch:** `feat/phase-3-auth-identity-device-ownership`  
-**Status:** implementation complete; merge is pending final CI and cross-repository review.
+**Status:** complete and merged into `master` on 2026-12-23. The core merge commit passed all CI jobs; the tracker and admin changes were also merged and their static CI checks passed.
 
 ## 1. Identity model
 
@@ -81,7 +81,10 @@ Core repository:
 - CI now type-checks the identity/tracking Edge Functions with Deno.
 
 Tracker repository:
-- Authenticated tracker UI, safe server-backed tracking requests, deployment configuration placeholder and deployment documentation.
+- [PR #1](https://github.com/babzin/zenca-tracker/pull/1) merged: authenticated tracker UI, safe server-backed tracking requests, deployment configuration placeholder, deployment documentation and static security CI.
+
+Admin repository:
+- [PR #1](https://github.com/babzin/zenca-admin/pull/1) merged: platform-admin-only login/page guard, disabled public signup, removal of unused NIN/BVN display fields, documentation and static security CI.
 
 Admin repository:
 - Platform-admin-only login and page guard, disabled public signup, and staff-access documentation.
@@ -93,7 +96,7 @@ The CI suite validates:
 - All database migrations and pgTAP tests, including the identity-transfer tests.
 - Deno type-checks for the identity, device, guardian-availability and tracker Edge Functions.
 
-This phase does not claim live production verification. No live Supabase project, email provider, FCM project or production secrets were accessed or changed. Before production use:
+This phase does not claim live production verification. The core merge commit is `0da17bf49d0f408ae1010690e4dcae15081c8fdf`; its frontend build, disposable database migration/pgTAP tests and Deno type-check all passed. The tracker and admin static security CI checks also passed. No live Supabase project, email provider, FCM project or production secrets were accessed or changed. Before production use:
 1. Apply migrations to the intended Supabase project after reviewing its current state.
 2. Enable anonymous sign-ins and configure the email provider, SMTP and allowed redirect URLs.
 3. Deploy the four Edge Functions and configure the Supabase environment variables and `APP_ORIGIN`.

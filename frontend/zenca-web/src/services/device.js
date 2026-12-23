@@ -103,3 +103,31 @@ export const clearDeviceUUID = async () => {
   removeDeviceUUIDForUser(data.user?.id);
   localStorage.removeItem(LEGACY_STORAGE_KEY);
 };
+
+
+export const updateCurrentDeviceLocation = async (lat, lng) => {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)
+    || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+    throw new Error('A valid GPS location is required.');
+  }
+  const deviceUuid = await getDeviceUUID();
+  const { data, error } = await supabase.functions.invoke('update-device-location', {
+    body: { device_uuid: deviceUuid, latitude: lat, longitude: lng },
+  });
+  if (error) throw new Error(error.message || 'Could not update device location.');
+  if (!data?.success) throw new Error(data?.error || 'Could not update device location.');
+  return data;
+};
+
+export const unregisterCurrentDevice = async (action = 'disable_push', userId = null) => {
+  if (!['disable_push', 'revoke_device'].includes(action)) {
+    throw new Error('Invalid device action.');
+  }
+  const deviceUuid = await getDeviceUUID(userId);
+  const { data, error } = await supabase.functions.invoke('unregister-device', {
+    body: { device_uuid: deviceUuid, action },
+  });
+  if (error) throw new Error(error.message || 'Could not update device registration.');
+  if (!data?.success) throw new Error(data?.error || 'Could not update device registration.');
+  return data;
+};

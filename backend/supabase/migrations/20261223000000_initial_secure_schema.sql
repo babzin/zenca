@@ -518,14 +518,14 @@ create policy chat_messages_select_participant
 -- Only the explicit column/table grants below are reintroduced.
 revoke all on public.citizen_devices, public.device_tokens, public.alerts,
   public.trusted_contacts, public.guardian_applications, public.guardians,
-  public.guardian_alerts, public.agencies, public.staff_members,
+  public.guardian_alerts, public.agencies, public.agency_alerts, public.staff_members,
   public.chat_messages, public.notification_deliveries, public.audit_logs,
   public.error_logs from anon, authenticated;
 
 -- The service role is used only by trusted Edge Functions and deployment tooling.
 grant all on public.citizen_devices, public.device_tokens, public.alerts,
   public.trusted_contacts, public.guardian_applications, public.guardians,
-  public.guardian_alerts, public.agencies, public.staff_members,
+  public.guardian_alerts, public.agencies, public.agency_alerts, public.staff_members,
   public.chat_messages, public.notification_deliveries, public.audit_logs,
   public.error_logs to service_role;
 

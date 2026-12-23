@@ -31,6 +31,8 @@ export default function AdminDashboard() {
   const [emailInput, setEmailInput] = useState('');
   const [countInput, setCountInput] = useState(1);
   const [eligibilityConfirmed, setEligibilityConfirmed] = useState(false);
+  const [verificationMethod, setVerificationMethod] = useState('approved_provider');
+  const [verificationReference, setVerificationReference] = useState('');
   const [issuedTokens, setIssuedTokens] = useState([]);
 
   useEffect(() => {
@@ -90,11 +92,15 @@ export default function AdminDashboard() {
         email: emailInput.trim() || null,
         count: countInput,
         eligibility_confirmed: true,
+        eligibility_verification_method: verificationMethod,
+        eligibility_verification_reference: verificationReference.trim(),
       });
       setIssuedTokens(data.invites || []);
       setEmailInput('');
       setCountInput(1);
       setEligibilityConfirmed(false);
+      setVerificationReference('');
+      setVerificationMethod('approved_provider');
       await refreshInvites();
       showToast.success('Invitation created. Copy the token now; it will not be shown again.');
     } catch (error) {
@@ -319,9 +325,20 @@ export default function AdminDashboard() {
                     <label htmlFor="inviteCount" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Number of invitations</label>
                     <input id="inviteCount" type="number" min="1" max="20" value={countInput} onChange={(event) => setCountInput(Math.min(20, Math.max(1, Number.parseInt(event.target.value, 10) || 1)))} className="mt-1 block w-full border border-gray-300 dark:border-gray-600 rounded-md p-2 dark:bg-gray-700 dark:text-white" />
                   </div>
+                  <div>
+                    <label htmlFor="verificationMethod" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Verification method</label>
+                    <select id="verificationMethod" value={verificationMethod} onChange={(event) => setVerificationMethod(event.target.value)} className="mt-1 block w-full border border-gray-300 dark:border-gray-600 rounded-md p-2 dark:bg-gray-700 dark:text-white">
+                      <option value="approved_provider">Approved verification provider</option>
+                      <option value="in_person_review">Authorized in-person review</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="verificationReference" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Verification reference</label>
+                    <input id="verificationReference" type="text" minLength={6} maxLength={128} required value={verificationReference} onChange={(event) => setVerificationReference(event.target.value)} placeholder="Provider/reference ID (do not enter identity document numbers)" className="mt-1 block w-full border border-gray-300 dark:border-gray-600 rounded-md p-2 dark:bg-gray-700 dark:text-white" />
+                  </div>
                   <label className="flex items-start gap-2 text-sm text-gray-700 dark:text-gray-300">
                     <input type="checkbox" checked={eligibilityConfirmed} onChange={(event) => setEligibilityConfirmed(event.target.checked)} className="mt-1" />
-                    <span>I confirm that the intended applicant(s) meet the required adult-age and guardian eligibility criteria through the approved verification process.</span>
+                    <span>I confirm that the intended applicant(s) meet the required adult-age and guardian eligibility criteria and that the verification reference above was checked through the selected approved process.</span>
                   </label>
                   <button type="submit" disabled={actionLoading || !eligibilityConfirmed} className="bg-primary hover:bg-red-700 text-white px-4 py-2 rounded-md disabled:opacity-50">
                     {actionLoading ? 'Creating…' : 'Create invitation'}
@@ -350,7 +367,7 @@ export default function AdminDashboard() {
                   <thead><tr>
                     <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Token prefix</th>
                     <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Email</th>
-                    <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Eligibility checked</th>
+                    <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Verification</th>
                     <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Status</th>
                     <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Expires</th>
                     <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Action</th>
@@ -362,7 +379,7 @@ export default function AdminDashboard() {
                         <tr key={invite.id}>
                           <td className="px-4 py-2 text-sm font-mono text-gray-900 dark:text-white">{invite.token_prefix}…</td>
                           <td className="px-4 py-2 text-sm text-gray-600 dark:text-gray-400">{invite.email || 'Any verified account'}</td>
-                          <td className="px-4 py-2 text-sm text-gray-600 dark:text-gray-400">{new Date(invite.eligibility_verified_at).toLocaleDateString()}</td>
+                          <td className="px-4 py-2 text-sm text-gray-600 dark:text-gray-400">{invite.eligibility_verification_method === 'approved_provider' ? 'Approved provider' : 'In-person review'}<br /><span className="text-xs">{invite.eligibility_verification_reference}</span><br /><span className="text-xs">{new Date(invite.eligibility_verified_at).toLocaleDateString()}</span></td>
                           <td className="px-4 py-2 text-sm">{status}</td>
                           <td className="px-4 py-2 text-sm text-gray-600 dark:text-gray-400">{new Date(invite.expires_at).toLocaleDateString()}</td>
                           <td className="px-4 py-2 text-sm">

@@ -172,7 +172,7 @@ select ok((
   limit 1
 ), 'nearby-alert RPC returns a snapped location rather than exact coordinates');
 select throws_ok(
-  $select public.save_trusted_contact(null, '00000000-0000-4000-8000-000000000011', 'Cross-user attempt', '+2348000000099', null, false)$,
+  $$select public.save_trusted_contact(null, '00000000-0000-4000-8000-000000000011', 'Cross-user attempt', '+2348000000099', null, false)$,
   '42501',
   null,
   'a user cannot attach a record to another user device'

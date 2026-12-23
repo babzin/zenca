@@ -134,7 +134,16 @@ serve(async (req: Request) => {
         return json({ error: 'An email-bound invitation must be a single valid email invitation' }, 400);
       }
 
-      const issued = Array.from({ length: count }, () => randomToken());
+      const issued: string[] = [];
+      const prefixes = new Set<string>();
+      while (issued.length < count) {
+        const token = randomToken();
+        const prefix = token.slice(0, 8);
+        if (prefixes.has(prefix)) continue;
+        prefixes.add(prefix);
+        issued.push(token);
+      }
+      const tokenByPrefix = new Map(issued.map((token) => [token.slice(0, 8), token]));
       const records = await Promise.all(issued.map(async (token) => ({
         token_hash: await sha256Hex(token),
         token_prefix: token.slice(0, 8),
@@ -165,7 +174,7 @@ serve(async (req: Request) => {
 
       return json({
         success: true,
-        invites: (data ?? []).map((row, index) => ({ ...row, token: issued[index] })),
+        invites: (data ?? []).map((row) => ({ ...row, token: tokenByPrefix.get(row.token_prefix) })),
       });
     }
 

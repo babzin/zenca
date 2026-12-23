@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(20);
+select plan(21);
 
 insert into auth.users (id, aud, role, email, encrypted_password, is_anonymous)
 values
@@ -53,6 +53,16 @@ values (
   extensions.st_setsrid(extensions.st_makepoint(3.4, 6.5), 4326)::extensions.geography,
   'active'
 );
+
+insert into public.audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
+select
+  '00000000-0000-4000-8000-000000000902',
+  'test_erasure_event',
+  'alert',
+  id,
+  jsonb_build_object('private_detail', 'remove on erasure')
+from public.alerts
+where client_request_id = '00000000-0000-4000-8000-000000000922';
 
 select ok((select relrowsecurity from pg_class where oid = 'public.api_rate_limit_buckets'::regclass),
   'rate-limit counters have row-level security enabled');
@@ -130,6 +140,9 @@ select is((select count(*)::integer from public.chat_messages where sender_user_
   0, 'account erasure removes the account chat messages');
 select is((select count(*)::integer from public.audit_logs where action = 'account_personal_data_erased'),
   1, 'account erasure leaves a minimal non-identifying audit event');
+select is((select count(*)::integer from public.audit_logs
+  where action = 'test_erasure_event' and actor_user_id is null and entity_id is null and metadata = '{}'::jsonb),
+  1, 'account erasure anonymizes related audit actor, subject and metadata');
 
 reset role;
 select * from finish();

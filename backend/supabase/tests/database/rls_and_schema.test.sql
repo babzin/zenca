@@ -101,7 +101,7 @@ insert into public.alerts (user_id, device_uuid, text, category, location)
 values ('00000000-0000-4000-8000-000000000002',
         '00000000-0000-4000-8000-000000000012',
         'Assigned guardian test alert', 'other',
-        extensions.st_setsrid(extensions.st_makepoint(3.3800, 6.5250), 4326)::extensions.geography);
+        extensions.st_setsrid(extensions.st_makepoint(3.5000, 6.6000), 4326)::extensions.geography);
 
 insert into public.guardian_alerts (alert_id, guardian_id, guardian_user_id, guardian_device_uuid)
 select a.id, g.id, g.user_id, g.device_uuid

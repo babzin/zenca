@@ -1,190 +1,136 @@
 import { supabase } from './supabase';
 import { getDeviceUUID } from './device';
 
-const EDGE_URL = import.meta.env.VITE_SUPABASE_EDGE_FUNCTION_URL;
+async function getCurrentUser() {
+  const { data, error } = await supabase.auth.getUser();
+  if (error) throw error;
+  if (!data.user) throw new Error('Authentication required.');
+  return data.user;
+}
 
-/**
- * Submit guardian application (with invite token).
- */
+/** Submit a guardian application after a server-validated invitation. */
 export const applyGuardianWithInvite = async (formData, inviteToken) => {
-  const device_uuid = await getDeviceUUID();
-  // First validate the invite token
-  const validateRes = await fetch(`${EDGE_URL}/validate-invite`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ token: inviteToken }),
-  });
-  const validateData = await validateRes.json();
-  if (!validateData.valid) {
-    throw new Error(validateData.error || 'Invalid or expired invite token');
+  const user = await getCurrentUser();
+  if (user.is_anonymous === true) {
+    throw new Error('Secure your guest account before applying to become a guardian.');
   }
 
-  // Create guardian application record
+  const device_uuid = await getDeviceUUID(user.id);
+  const { data: validation, error: validationError } = await supabase.functions.invoke(
+    'validate-invite',
+    { body: { token: inviteToken } }
+  );
+  if (validationError) throw validationError;
+  if (!validation?.valid) throw new Error(validation?.error || 'Invalid or expired invite token.');
+
   const { data, error } = await supabase.from('guardian_applications').insert({
     device_uuid,
     full_name: formData.fullName,
     phone: formData.phone,
-    email: formData.email,
+    email: formData.email || user.email,
     certification: formData.certification || 'other',
-    certification_id: formData.certificationId || '',
-    insurance_provider: formData.insuranceProvider || '',
-    insurance_policy: formData.insurancePolicy || '',
-    nin: formData.nin || '',
-    bvn: formData.bvn || '',
-    ref1_name: formData.ref1Name || '',
-    ref1_phone: formData.ref1Phone || '',
-    ref2_name: formData.ref2Name || '',
-    ref2_phone: formData.ref2Phone || '',
+    certification_id: formData.certificationId || null,
+    insurance_provider: formData.insuranceProvider || null,
+    insurance_policy: formData.insurancePolicy || null,
+    ref1_name: formData.ref1Name || null,
+    ref1_phone: formData.ref1Phone || null,
+    ref2_name: formData.ref2Name || null,
+    ref2_phone: formData.ref2Phone || null,
     status: 'pending',
   }).select().single();
-
   if (error) throw error;
 
-  // Mark invite as used
-  await fetch(`${EDGE_URL}/mark-invite-used`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ token: inviteToken }),
-  }).catch(console.warn);
-
+  const { error: markError } = await supabase.functions.invoke('mark-invite-used', {
+    body: { token: inviteToken, application_id: data.id },
+  });
+  if (markError) {
+    console.error('Guardian application was saved but invitation consumption failed:', markError.message);
+    throw new Error('Application saved, but the invitation could not be finalized. Contact support before submitting again.');
+  }
   return data;
 };
 
-/**
- * Get the current guardian profile (if any).
- */
+/** Read only the guardian profile bound to the authenticated user. */
 export const getGuardianProfile = async () => {
-  const device_uuid = await getDeviceUUID();
+  const user = await getCurrentUser();
   const { data, error } = await supabase
     .from('guardians')
     .select('*')
-    .eq('device_uuid', device_uuid)
-    .single();
-  if (error && error.code !== 'PGRST116') throw error;
+    .eq('user_id', user.id)
+    .maybeSingle();
+  if (error) throw error;
   return data || null;
 };
 
-/**
- * Check if the current user is a verified guardian.
- */
 export const isVerifiedGuardian = async () => {
   const profile = await getGuardianProfile();
-  return profile ? profile.is_verified === true : false;
+  return profile?.is_verified === true;
 };
 
-/**
- * Update guardian availability.
- */
+/** Availability changes are server-authorized; clients cannot update guardian rows. */
 export const updateGuardianAvailability = async (isAvailable) => {
-  const device_uuid = await getDeviceUUID();
-  const { error } = await supabase
-    .from('guardians')
-    .update({ is_available: isAvailable, last_active: new Date().toISOString() })
-    .eq('device_uuid', device_uuid);
+  const { data, error } = await supabase.functions.invoke('update-guardian-availability', {
+    body: { is_available: Boolean(isAvailable) },
+  });
   if (error) throw error;
+  if (!data?.success) throw new Error(data?.error || 'Could not update availability.');
   return true;
 };
 
-/**
- * Get guardian alerts (incoming, active, history).
- */
 export const getGuardianAlerts = async (status = null) => {
-  const device_uuid = await getDeviceUUID();
+  const user = await getCurrentUser();
   let query = supabase
     .from('guardian_alerts')
     .select('*, alerts(*)')
-    .eq('guardian_device_uuid', device_uuid)
+    .eq('guardian_user_id', user.id)
     .order('created_at', { ascending: false });
 
-  if (status) {
-    query = query.eq('status', status);
-  }
-
+  if (status) query = query.eq('status', status);
   const { data, error } = await query;
   if (error) throw error;
   return data || [];
 };
 
-/**
- * Accept a guardian alert.
- */
 export const acceptGuardianAlert = async (guardianAlertId) => {
-  const device_uuid = await getDeviceUUID();
-  const res = await fetch(`${EDGE_URL}/accept-guardian`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      guardian_alert_id: guardianAlertId,
-      guardian_device_uuid: device_uuid,
-    }),
+  const { data, error } = await supabase.functions.invoke('accept-guardian', {
+    body: { guardian_alert_id: guardianAlertId },
   });
-  if (!res.ok) {
-    const err = await res.json();
-    throw new Error(err.error || 'Failed to accept alert');
-  }
-  return res.json();
+  if (error) throw error;
+  if (!data?.success && !data?.alert_id) throw new Error(data?.error || 'Failed to accept alert.');
+  return data;
 };
 
-/**
- * Update guardian status (en_route, arrived, completed).
- */
 export const updateGuardianStatus = async (guardianAlertId, status) => {
-  const res = await fetch(`${EDGE_URL}/update-guardian-status`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      guardian_alert_id: guardianAlertId,
-      status,
-    }),
+  const { data, error } = await supabase.functions.invoke('update-guardian-status', {
+    body: { guardian_alert_id: guardianAlertId, status },
   });
-  if (!res.ok) {
-    const err = await res.json();
-    throw new Error(err.error || 'Failed to update status');
-  }
-  return res.json();
+  if (error) throw error;
+  if (!data?.success) throw new Error(data?.error || 'Failed to update status.');
+  return data;
 };
 
-/**
- * Get guardian statistics (total responses, success rate, average response time).
- */
 export const getGuardianStats = async () => {
-  const device_uuid = await getDeviceUUID();
-  // We'll query the guardian_alerts table for stats
+  const user = await getCurrentUser();
   const { data, error } = await supabase
     .from('guardian_alerts')
     .select('status, created_at, accepted_at, arrived_at, completed_at')
-    .eq('guardian_device_uuid', device_uuid);
-
+    .eq('guardian_user_id', user.id);
   if (error) throw error;
 
   const total = data.length;
-  const accepted = data.filter(a => a.status === 'accepted' || a.status === 'en_route' || a.status === 'arrived' || a.status === 'completed').length;
-  const completed = data.filter(a => a.status === 'completed').length;
+  const accepted = data.filter((a) => ['accepted', 'en_route', 'arrived', 'completed'].includes(a.status)).length;
+  const completed = data.filter((a) => a.status === 'completed').length;
   const successRate = total > 0 ? (completed / total) * 100 : 0;
 
-  // Average response time (time from created to accepted)
-  const acceptedAlerts = data.filter(a => a.accepted_at);
-  let avgResponseTime = 0;
-  if (acceptedAlerts.length > 0) {
-    const totalTime = acceptedAlerts.reduce((acc, a) => {
-      const created = new Date(a.created_at);
-      const acceptedAt = new Date(a.accepted_at);
-      return acc + (acceptedAt - created);
-    }, 0);
-    avgResponseTime = totalTime / acceptedAlerts.length / 60000; // in minutes
-  }
+  const acceptedAlerts = data.filter((a) => a.accepted_at);
+  const avgResponseTime = acceptedAlerts.length > 0
+    ? acceptedAlerts.reduce((sum, a) => sum + (new Date(a.accepted_at) - new Date(a.created_at)), 0) / acceptedAlerts.length / 60000
+    : 0;
 
-  // Average arrival time (time from accepted to arrived)
-  const arrivedAlerts = data.filter(a => a.arrived_at);
-  let avgArrivalTime = 0;
-  if (arrivedAlerts.length > 0) {
-    const totalTime = arrivedAlerts.reduce((acc, a) => {
-      const acceptedAt = new Date(a.accepted_at);
-      const arrivedAt = new Date(a.arrived_at);
-      return acc + (arrivedAt - acceptedAt);
-    }, 0);
-    avgArrivalTime = totalTime / arrivedAlerts.length / 60000; // in minutes
-  }
+  const arrivedAlerts = data.filter((a) => a.arrived_at && a.accepted_at);
+  const avgArrivalTime = arrivedAlerts.length > 0
+    ? arrivedAlerts.reduce((sum, a) => sum + (new Date(a.arrived_at) - new Date(a.accepted_at)), 0) / arrivedAlerts.length / 60000
+    : 0;
 
   return {
     total,

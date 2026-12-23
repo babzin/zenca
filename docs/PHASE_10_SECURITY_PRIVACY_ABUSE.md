@@ -56,6 +56,7 @@ The new service-only `purge_expired_data()` routine applies these defaults:
 | Operational error reports | 30 days |
 | Terminal notification delivery records | 90 days after creation |
 | Chat messages on resolved/cancelled/expired alerts | 180 days after alert closure |
+| Expired, used or revoked guardian invitations | 90 days after expiry/use/revocation |
 | Rejected/withdrawn guardian applications | 365 days after last update |
 | Security audit records | 365 days |
 | Incident/alert records | Not automatically purged; a jurisdiction-specific incident retention schedule is still required |

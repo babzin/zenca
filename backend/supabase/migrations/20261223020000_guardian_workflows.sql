@@ -548,6 +548,10 @@ begin
       where ga.alert_id = v_alert.id
         and ga.status in ('pending', 'accepted', 'en_route', 'arrived')
         and ga.id <> v_assignment.id
+    ) and not exists (
+      select 1 from public.agency_alerts aa
+      where aa.alert_id = v_alert.id
+        and aa.status in ('assigned', 'acknowledged', 'responding')
     ) then
       update public.alerts
       set alert_status = 'resolved', updated_at = now()

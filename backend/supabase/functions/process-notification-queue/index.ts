@@ -1,6 +1,7 @@
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.112.2';
 import { sendFcmDataMessage, warmFcmAccessToken } from '../_shared/fcm.ts';
+import { verifyNotificationWorkerSignature } from '../_shared/notificationWorkerAuth.ts';
 
 type Delivery = {
   delivery_id: string;
@@ -30,44 +31,6 @@ function json(body: Record<string, unknown>, status = 200) {
   });
 }
 
-function hexToBytes(value: string): Uint8Array | null {
-  if (!/^[0-9a-f]{64}$/i.test(value)) return null;
-  const bytes = new Uint8Array(32);
-  for (let index = 0; index < 32; index += 1) {
-    bytes[index] = Number.parseInt(value.slice(index * 2, index * 2 + 2), 16);
-  }
-  return bytes;
-}
-
-async function verifyWorkerSignature(
-  timestamp: string | null,
-  signature: string | null,
-  rawBody: string,
-  secret: string,
-): Promise<boolean> {
-  if (!timestamp || !signature || secret.length < 32) return false;
-  const timestampSeconds = Number(timestamp);
-  if (!Number.isInteger(timestampSeconds)
-    || Math.abs(Math.floor(Date.now() / 1000) - timestampSeconds) > 60) {
-    return false;
-  }
-  const signatureBytes = hexToBytes(signature);
-  if (!signatureBytes) return false;
-
-  const key = await crypto.subtle.importKey(
-    'raw',
-    new TextEncoder().encode(secret),
-    { name: 'HMAC', hash: 'SHA-256' },
-    false,
-    ['verify'],
-  );
-  return crypto.subtle.verify(
-    'HMAC',
-    key,
-    signatureBytes,
-    new TextEncoder().encode(`${timestamp}.${rawBody}`),
-  );
-}
 
 function toStringData(value: Record<string, unknown>, delivery: Delivery): Record<string, string> {
   const result: Record<string, string> = {};
@@ -102,7 +65,7 @@ serve(async (req: Request) => {
   try {
     const rawBody = await req.text();
     if (rawBody.length > 1024) return json({ error: 'Request too large' }, 413);
-    const signatureValid = await verifyWorkerSignature(
+    const signatureValid = await verifyNotificationWorkerSignature(
       req.headers.get('x-notification-worker-timestamp'),
       req.headers.get('x-notification-worker-signature'),
       rawBody,

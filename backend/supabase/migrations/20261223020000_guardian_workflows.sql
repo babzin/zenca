@@ -16,7 +16,7 @@ create table if not exists public.guardian_invites (
     check (token_hash ~ '^[0-9a-f]{64}$'),
   token_prefix text not null
     check (char_length(token_prefix) = 8),
-  email text,
+  email text not null,
   created_by uuid not null references auth.users(id) on delete restrict,
   eligibility_verified_by uuid not null references auth.users(id) on delete restrict,
   eligibility_verified_at timestamptz not null default now(),
@@ -31,7 +31,7 @@ create table if not exists public.guardian_invites (
   revoked_at timestamptz,
   created_at timestamptz not null default now(),
   constraint guardian_invites_email_length
-    check (email is null or char_length(email) <= 254),
+    check (char_length(email) between 3 and 254),
   constraint guardian_invites_consumption_consistency
     check (
       (used_at is null and used_by is null and application_id is null)
@@ -249,7 +249,7 @@ begin
   if not found then
     raise exception 'Invitation is invalid, expired or already used' using errcode = '22023';
   end if;
-  if v_invite.email is not null and lower(v_invite.email) <> lower(coalesce(v_email, '')) then
+  if lower(v_invite.email) <> lower(v_email) then
     raise exception 'This invitation belongs to a different email address' using errcode = '42501';
   end if;
   if exists (

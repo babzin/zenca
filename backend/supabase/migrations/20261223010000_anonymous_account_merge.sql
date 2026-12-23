@@ -62,6 +62,11 @@ create unique index if not exists audit_logs_account_merge_unique_idx
   on public.audit_logs(actor_user_id, entity_id)
   where action = 'anonymous_account_merged' and entity_type = 'auth_user';
 
+-- A source guest identity may be transferred to one permanent account only.
+create unique index if not exists audit_logs_account_merge_source_unique_idx
+  on public.audit_logs(entity_id)
+  where action = 'anonymous_account_merged' and entity_type = 'auth_user';
+
 create or replace function public.merge_anonymous_account(
   source_user_id uuid,
   target_user_id uuid
@@ -83,6 +88,7 @@ declare
   moved_guardian_alerts integer := 0;
   moved_messages integer := 0;
   moved_deliveries integer := 0;
+  existing_merge_target uuid;
 begin
   if coalesce(auth.role(), '') <> 'service_role' then
     raise exception 'Service role required' using errcode = '42501';
@@ -108,13 +114,19 @@ begin
     raise exception 'Target account must be a permanent account' using errcode = '42501';
   end if;
 
-  if exists (
-    select 1 from public.audit_logs al
-    where al.actor_user_id = target_user_id
-      and al.action = 'anonymous_account_merged'
-      and al.entity_id = source_user_id
-  ) then
-    return jsonb_build_object('already_merged', true);
+  select al.actor_user_id into existing_merge_target
+  from public.audit_logs al
+  where al.action = 'anonymous_account_merged'
+    and al.entity_type = 'auth_user'
+    and al.entity_id = source_user_id
+  limit 1;
+
+  if existing_merge_target is not null then
+    if existing_merge_target = target_user_id then
+      return jsonb_build_object('already_merged', true);
+    end if;
+    raise exception 'Source account has already been transferred to another account'
+      using errcode = '42501';
   end if;
 
   -- Anonymous identities must never carry staff privileges. Refuse the merge

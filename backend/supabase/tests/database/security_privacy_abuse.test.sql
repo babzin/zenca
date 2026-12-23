@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(16);
+select plan(20);
 
 insert into auth.users (id, aud, role, email, encrypted_password, is_anonymous)
 values
@@ -14,6 +14,34 @@ insert into public.citizen_devices (device_uuid, user_id, platform)
 values
   ('00000000-0000-4000-8000-000000000911', '00000000-0000-4000-8000-000000000901', 'web'),
   ('00000000-0000-4000-8000-000000000912', '00000000-0000-4000-8000-000000000902', 'web');
+
+insert into public.device_tokens (
+  user_id, device_uuid, fcm_token, platform, last_location, last_location_updated_at
+) values (
+  '00000000-0000-4000-8000-000000000901',
+  '00000000-0000-4000-8000-000000000911',
+  'phase10-test-push-token-000000000000000000',
+  'web',
+  extensions.st_setsrid(extensions.st_makepoint(3.4, 6.5), 4326)::extensions.geography,
+  now() - interval '48 hours'
+);
+
+insert into public.guardians (
+  user_id, device_uuid, full_name, phone, is_verified, is_available,
+  last_location, last_location_updated_at
+) values (
+  '00000000-0000-4000-8000-000000000901',
+  '00000000-0000-4000-8000-000000000911',
+  'Stale Location Guardian',
+  '+2348000000901',
+  true,
+  true,
+  extensions.st_setsrid(extensions.st_makepoint(3.4, 6.5), 4326)::extensions.geography,
+  now() - interval '48 hours'
+);
+
+insert into public.error_logs (service, error_message, created_at)
+values ('phase10-test', 'old operational record', now() - interval '31 days');
 
 insert into public.alerts (user_id, device_uuid, client_request_id, text, category, location, alert_status)
 values (
@@ -59,6 +87,22 @@ select throws_ok(
   $query$select public.consume_rate_limit(null, 'phase10_test', 2, 60)$query$,
   '22023', 'Invalid rate limit arguments', 'invalid rate-limit inputs are rejected'
 );
+
+update public.api_rate_limit_buckets
+set expires_at = now() - interval '1 minute'
+where user_id = '00000000-0000-4000-8000-000000000901' and action = 'phase10_test';
+select public.purge_expired_data();
+select is((select count(*)::integer from public.error_logs where service = 'phase10-test'),
+  0, 'retention cleanup removes operational error logs after 30 days');
+select is((select count(*)::integer from public.device_tokens
+  where device_uuid = '00000000-0000-4000-8000-000000000911' and last_location is not null),
+  0, 'retention cleanup clears stale precise device location');
+select ok((select last_location is null and last_location_updated_at is null and is_available = false
+  from public.guardians where user_id = '00000000-0000-4000-8000-000000000901'),
+  'retention cleanup clears stale guardian location and availability');
+select is((select count(*)::integer from public.api_rate_limit_buckets
+  where user_id = '00000000-0000-4000-8000-000000000901' and action = 'phase10_test'),
+  0, 'retention cleanup removes expired rate-limit buckets');
 
 select throws_ok(
   $query$select public.erase_user_personal_data('00000000-0000-4000-8000-000000000902')$query$,

@@ -362,6 +362,10 @@ select throws_ok(
 );
 
 -- Revocation removes guardian privileges and cancels any remaining assignments.
+update public.guardians
+set last_location = extensions.st_setsrid(extensions.st_makepoint(3.3800, 6.5250), 4326)::extensions.geography
+where user_id = '00000000-0000-4000-8000-000000000101';
+
 select ok((
   public.revoke_guardian_profile(
     (select id from public.guardians where user_id = '00000000-0000-4000-8000-000000000101'),
@@ -370,9 +374,9 @@ select ok((
   )->>'success'
 )::boolean, 'platform reviewer can revoke a guardian profile');
 
-select ok((select is_verified = false and is_available = false and revoked_at is not null
+select ok((select is_verified = false and is_available = false and revoked_at is not null and last_location is null
   from public.guardians where user_id = '00000000-0000-4000-8000-000000000101'),
-  'revocation disables guardian verification and availability');
+  'revocation disables guardian access and clears the last-known location');
 select is((select status from public.guardian_alerts ga join public.alerts a on a.id = ga.alert_id where a.text = 'Phase four workflow alert two'),
   'cancelled', 'revocation cancels the guardian remaining active assignment');
 

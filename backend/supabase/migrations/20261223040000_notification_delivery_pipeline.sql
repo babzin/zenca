@@ -789,7 +789,7 @@ begin
     when 2 then 120
     when 3 then 600
     when 4 then 1800
-    else 7200
+    else 1800
   end;
 
   update public.notification_deliveries

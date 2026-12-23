@@ -2,6 +2,7 @@
 // Raw stack traces, arbitrary metadata and caller-controlled webhooks are intentionally rejected.
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.112.2';
+import { redactSensitiveText, sanitizeErrorMetadata } from '../_shared/privacy.ts';
 
 const corsHeaders = {
   ...(Deno.env.get('APP_ORIGIN') ? { 'Access-Control-Allow-Origin': Deno.env.get('APP_ORIGIN')! } : {}),
@@ -20,32 +21,6 @@ function json(body: Record<string, unknown>, status = 200, retryAfter?: number) 
       ...(retryAfter ? { 'Retry-After': String(retryAfter) } : {}),
     },
   });
-}
-
-function redact(value: string): string {
-  return value
-    .replace(/Bearer\s+[A-Za-z0-9._~+/-]+=*/gi, '[redacted bearer token]')
-    .replace(/eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g, '[redacted token]')
-    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[redacted email]')
-    .replace(/\+?\d[\d ()-]{7,}\d/g, '[redacted phone]')
-    .replace(/[\r\n\t\u0000-\u001f]+/g, ' ')
-    .slice(0, 1000);
-}
-
-const allowedMetadataKeys = new Set([
-  'code', 'operation', 'component', 'route', 'status', 'build', 'environment',
-]);
-
-function safeMetadata(value: unknown): Record<string, string | number | boolean> {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
-  const result: Record<string, string | number | boolean> = {};
-  for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
-    if (!allowedMetadataKeys.has(key)) continue;
-    if (typeof item === 'string') result[key] = redact(item).slice(0, 120);
-    else if (typeof item === 'number' && Number.isFinite(item)) result[key] = item;
-    else if (typeof item === 'boolean') result[key] = item;
-  }
-  return result;
 }
 
 serve(async (req: Request) => {
@@ -103,11 +78,11 @@ serve(async (req: Request) => {
 
     const { error } = await admin.from('error_logs').insert({
       service: body.service,
-      error_message: redact(body.error_message.trim()),
+      error_message: redactSensitiveText(body.error_message.trim()),
       alert_id: null,
       device_uuid: null,
       stack_trace: null,
-      metadata: safeMetadata(body.metadata),
+      metadata: sanitizeErrorMetadata(body.metadata),
     });
     if (error) {
       console.error('Error report insert failed:', error.code);

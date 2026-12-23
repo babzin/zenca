@@ -129,7 +129,7 @@ export default function Settings() {
       });
       if (error) {
         let serverMessage = '';
-        const errorContext = (error as { context?: Response }).context;
+        const errorContext = error?.context;
         if (errorContext) {
           try {
             const responseBody = await errorContext.clone().json();

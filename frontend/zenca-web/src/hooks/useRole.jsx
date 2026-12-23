@@ -1,68 +1,106 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { useAuth } from './useAuth';
 import { supabase } from '../services/supabase';
-import { getDeviceUUID } from '../services/device';
 
 const RoleContext = createContext();
-
-const ROLES = ['citizen', 'guardian', 'admin'];
 const DEFAULT_ROLE = 'citizen';
 
 export const RoleProvider = ({ children }) => {
   const { user } = useAuth();
   const [role, setRole] = useState(DEFAULT_ROLE);
   const [availableRoles, setAvailableRoles] = useState([DEFAULT_ROLE]);
+  const [staffRole, setStaffRole] = useState(null);
+  const [agencyId, setAgencyId] = useState(null);
+  const [roleLoading, setRoleLoading] = useState(true);
 
   useEffect(() => {
-    if (!user) {
-      setRole(DEFAULT_ROLE);
-      setAvailableRoles([DEFAULT_ROLE]);
-      return;
-    }
-
     let cancelled = false;
-    const fetchRoles = async () => {
-      const roles = [DEFAULT_ROLE];
-      const deviceUuid = await getDeviceUUID();
 
-      // Check if user is a verified guardian
-      const { data: guardian, error: gError } = await supabase
-        .from('guardians')
-        .select('is_verified')
-        .eq('device_uuid', deviceUuid)
-        .single();
-      if (!gError && guardian?.is_verified) {
+    const fetchRoles = async () => {
+      setRoleLoading(true);
+      if (!user) {
+        setRole(DEFAULT_ROLE);
+        setAvailableRoles([DEFAULT_ROLE]);
+        setStaffRole(null);
+        setAgencyId(null);
+        setRoleLoading(false);
+        return;
+      }
+
+      // Anonymous citizens never receive privileged UI roles.
+      if (user.is_anonymous === true) {
+        setRole(DEFAULT_ROLE);
+        setAvailableRoles([DEFAULT_ROLE]);
+        setStaffRole(null);
+        setAgencyId(null);
+        setRoleLoading(false);
+        return;
+      }
+
+      const roles = [DEFAULT_ROLE];
+      let nextStaffRole = null;
+      let nextAgencyId = null;
+
+      const [guardianResult, staffResult] = await Promise.all([
+        supabase.from('guardians')
+          .select('is_verified')
+          .eq('user_id', user.id)
+          .maybeSingle(),
+        supabase.from('staff_members')
+          .select('role, agency_id, is_active')
+          .eq('user_id', user.id)
+          .maybeSingle(),
+      ]);
+
+      if (guardianResult.error && guardianResult.error.code !== 'PGRST116') {
+        console.warn('Guardian role lookup failed:', guardianResult.error.message);
+      } else if (guardianResult.data?.is_verified === true) {
         roles.push('guardian');
       }
 
-      // Check if user is an admin (agency)
-      const { data: agency, error: aError } = await supabase
-        .from('agencies')
-        .select('subscription_status')
-        .eq('email', user.email)
-        .single();
-      if (!aError && agency?.subscription_status === 'active') {
+      if (staffResult.error && staffResult.error.code !== 'PGRST116') {
+        console.warn('Staff role lookup failed:', staffResult.error.message);
+      } else if (staffResult.data?.is_active === true) {
         roles.push('admin');
+        nextStaffRole = staffResult.data.role;
+        nextAgencyId = staffResult.data.agency_id;
       }
 
       if (cancelled) return;
       setAvailableRoles(roles);
-      // If current role is not available, reset to default
-      if (!roles.includes(role)) setRole(DEFAULT_ROLE);
+      setStaffRole(nextStaffRole);
+      setAgencyId(nextAgencyId);
+      setRole((currentRole) => roles.includes(currentRole) ? currentRole : DEFAULT_ROLE);
+      setRoleLoading(false);
     };
 
-    fetchRoles().catch((error) => console.error('Failed to load roles:', error));
+    fetchRoles().catch((error) => {
+      console.error('Failed to load authenticated roles:', error);
+      if (!cancelled) {
+        setRole(DEFAULT_ROLE);
+        setAvailableRoles([DEFAULT_ROLE]);
+        setStaffRole(null);
+        setAgencyId(null);
+        setRoleLoading(false);
+      }
+    });
+
     return () => { cancelled = true; };
-  }, [user]);
+  }, [user?.id, user?.is_anonymous]);
 
   const switchRole = (newRole) => {
-    if (availableRoles.includes(newRole)) {
-      setRole(newRole);
-    }
+    if (availableRoles.includes(newRole)) setRole(newRole);
   };
 
   return (
-    <RoleContext.Provider value={{ role, setRole: switchRole, availableRoles }}>
+    <RoleContext.Provider value={{
+      role,
+      setRole: switchRole,
+      availableRoles,
+      staffRole,
+      agencyId,
+      roleLoading,
+    }}>
       {children}
     </RoleContext.Provider>
   );

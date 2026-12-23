@@ -2,13 +2,15 @@ import { assertEquals, assertStringIncludes } from 'https://deno.land/std@0.224.
 import { redactSensitiveText, sanitizeErrorMetadata } from './privacy.ts';
 
 Deno.test('redacts bearer tokens, JWTs, emails and phone numbers', () => {
-  const source = 'Bearer abc.def.ghi user@example.com +234 801 234 5678 eyJabcdefghijk.abcdefghijk.abcdefghijk';
+  const source = 'Bearer abc.def.ghi user@example.com +234 801 234 5678 eyJabcdefghijk.abcdefghijk.abcdefghijk access_token=secret-value device_uuid=00000000-0000-4000-8000-000000000999';
   const result = redactSensitiveText(source);
   assertStringIncludes(result, '[redacted bearer token]');
   assertStringIncludes(result, '[redacted email]');
   assertStringIncludes(result, '[redacted phone]');
   assertStringIncludes(result, '[redacted token]');
-  if (result.includes('user@example.com') || result.includes('abc.def.ghi')) {
+  assertStringIncludes(result, '[redacted credential]');
+  assertStringIncludes(result, '[redacted id]');
+  if (result.includes('user@example.com') || result.includes('abc.def.ghi') || result.includes('00000000-0000-4000-8000-000000000999')) {
     throw new Error('Sensitive value remained in sanitized text');
   }
 });

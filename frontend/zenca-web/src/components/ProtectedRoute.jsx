@@ -3,9 +3,9 @@ import { Navigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { useRole } from '../hooks/useRole';
 
-export default function ProtectedRoute({ children, requiredRole }) {
+export default function ProtectedRoute({ children, requiredRole, requiredStaffRole }) {
   const { user, loading } = useAuth();
-  const { availableRoles, roleLoading } = useRole();
+  const { availableRoles, staffRole, roleLoading } = useRole();
 
   if (loading || roleLoading) {
     return (
@@ -21,6 +21,9 @@ export default function ProtectedRoute({ children, requiredRole }) {
   // The active role selector is presentation state only. Access is based on
   // the roles fetched from RLS-protected records belonging to this user.
   if (requiredRole && !availableRoles.includes(requiredRole)) {
+    return <Navigate to="/citizen" replace />;
+  }
+  if (requiredStaffRole && staffRole !== requiredStaffRole) {
     return <Navigate to="/citizen" replace />;
   }
 

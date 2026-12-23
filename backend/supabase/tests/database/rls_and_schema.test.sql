@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(30);
+select plan(32);
 
 select has_table('public', 'citizen_devices', 'citizen device ownership table exists');
 select has_table('public', 'device_tokens', 'private push token table exists');
@@ -66,9 +66,8 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000001', true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
 
-insert into public.alerts (id, device_uuid, text, category, location)
-values ('00000000-0000-4000-8000-000000000021',
-        '00000000-0000-4000-8000-000000000011',
+insert into public.alerts (device_uuid, text, category, location)
+values ('00000000-0000-4000-8000-000000000011',
         'Owner-only test alert', 'other',
         extensions.st_setsrid(extensions.st_makepoint(3.3792, 6.5244), 4326)::extensions.geography);
 
@@ -79,7 +78,7 @@ insert into public.guardian_applications (device_uuid, full_name, phone)
 values ('00000000-0000-4000-8000-000000000011', 'Applicant One', '+2348000000003');
 
 select is((select count(*)::integer from public.alerts
-  where id = '00000000-0000-4000-8000-000000000021'), 1,
+  where text = 'Owner-only test alert'), 1,
   'alert owner can read their own alert');
 select is((select count(*)::integer from public.trusted_contacts), 1,
   'citizen can read their own trusted contacts');

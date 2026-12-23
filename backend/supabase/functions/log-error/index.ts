@@ -24,11 +24,11 @@ function json(body: Record<string, unknown>, status = 200, retryAfter?: number) 
 
 function redact(value: string): string {
   return value
-    .replace(/Bearer\\s+[A-Za-z0-9._~+/-]+=*/gi, '[redacted bearer token]')
-    .replace(/eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}/g, '[redacted token]')
-    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, '[redacted email]')
-    .replace(/\\+?\\d[\\d ()-]{7,}\\d/g, '[redacted phone]')
-    .replace(/[\\r\\n\\t\\u0000-\\u001f]+/g, ' ')
+    .replace(/Bearer\s+[A-Za-z0-9._~+/-]+=*/gi, '[redacted bearer token]')
+    .replace(/eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g, '[redacted token]')
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[redacted email]')
+    .replace(/\+?\d[\d ()-]{7,}\d/g, '[redacted phone]')
+    .replace(/[\r\n\t\u0000-\u001f]+/g, ' ')
     .slice(0, 1000);
 }
 
@@ -104,7 +104,6 @@ serve(async (req: Request) => {
     const { error } = await admin.from('error_logs').insert({
       service: body.service,
       error_message: redact(body.error_message.trim()),
-      // Caller-supplied alert/device identifiers and stack traces are deliberately not persisted.
       alert_id: null,
       device_uuid: null,
       stack_trace: null,

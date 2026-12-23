@@ -241,9 +241,6 @@ begin
   select * into v_invite
   from public.guardian_invites gi
   where gi.token_hash = p_token_hash
-    and gi.used_at is null
-    and gi.revoked_at is null
-    and gi.expires_at > now()
   for update;
 
   if not found then
@@ -251,6 +248,26 @@ begin
   end if;
   if lower(v_invite.email) <> lower(v_email) then
     raise exception 'This invitation belongs to a different email address' using errcode = '42501';
+  end if;
+  if v_invite.used_at is not null then
+    if v_invite.used_by = p_user_id and v_invite.application_id is not null then
+      select * into v_application
+      from public.guardian_applications
+      where id = v_invite.application_id and user_id = p_user_id;
+      if found then
+        return jsonb_build_object(
+          'success', true,
+          'application_id', v_application.id,
+          'status', v_application.status,
+          'created_at', v_application.created_at,
+          'already_submitted', true
+        );
+      end if;
+    end if;
+    raise exception 'Invitation is invalid, expired or already used' using errcode = '22023';
+  end if;
+  if v_invite.revoked_at is not null or v_invite.expires_at <= now() then
+    raise exception 'Invitation is invalid, expired or already used' using errcode = '22023';
   end if;
   if exists (
     select 1 from public.guardians g

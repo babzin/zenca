@@ -1,172 +1,205 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
 import { supabase } from '../services/supabase';
-import { useAuth } from '../hooks/useAuth';
-import { checkSubscription } from '../services/payment';
 import { exportGuardiansCSV, exportApplicationsCSV } from '../services/admin';
-import AdminAnalytics from './AdminAnalytics';
 import { showToast } from '../utils/toast';
 import ZencaLoader from '../components/ZencaLoader';
 
-const EDGE_URL = import.meta.env.VITE_SUPABASE_EDGE_FUNCTION_URL;
+async function runAdminAction(action, payload = {}) {
+  const { data, error } = await supabase.functions.invoke('guardian-admin', {
+    body: { action, ...payload },
+  });
+  if (error) throw error;
+  if (data?.error) throw new Error(data.error);
+  if (!data?.success) throw new Error('The administrator action could not be completed.');
+  return data;
+}
+
+function inviteStatus(invite) {
+  if (invite.used_at) return 'Used';
+  if (invite.revoked_at) return 'Revoked';
+  if (new Date(invite.expires_at).getTime() <= Date.now()) return 'Expired';
+  return 'Active';
+}
 
 export default function AdminDashboard() {
-  const { user } = useAuth();
-  const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('guardians');
   const [guardians, setGuardians] = useState([]);
   const [applications, setApplications] = useState([]);
   const [invites, setInvites] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [subscribed, setSubscribed] = useState(null);
-  const [checking, setChecking] = useState(true);
+  const [actionLoading, setActionLoading] = useState(false);
   const [emailInput, setEmailInput] = useState('');
   const [countInput, setCountInput] = useState(1);
+  const [eligibilityConfirmed, setEligibilityConfirmed] = useState(false);
+  const [issuedTokens, setIssuedTokens] = useState([]);
 
-  // Check subscription status on mount
   useEffect(() => {
-    const check = async () => {
-      if (!user) {
-        navigate('/login');
-        return;
-      }
+    let active = true;
+    const loadTab = async () => {
+      setLoading(true);
       try {
-        const result = await checkSubscription(user.email);
-        setSubscribed(result.subscribed);
-        if (!result.subscribed) {
-          showToast.error('Your subscription is inactive. Please subscribe.');
-          navigate('/subscribe');
-          return;
+        if (activeTab === 'guardians') {
+          const data = await runAdminAction('list_guardians');
+          if (active) setGuardians(data.guardians || []);
+        } else if (activeTab === 'applications') {
+          const data = await runAdminAction('list_applications');
+          if (active) setApplications(data.applications || []);
+        } else if (activeTab === 'invites') {
+          const data = await runAdminAction('list_invites');
+          if (active) setInvites(data.invites || []);
         }
-      } catch (err) {
-        console.error('Subscription check failed:', err);
-        showToast.error('Could not verify subscription.');
-        navigate('/subscribe');
+      } catch (error) {
+        if (active) showToast.error(error.message || 'Could not load administrator data.');
       } finally {
-        setChecking(false);
+        if (active) setLoading(false);
       }
     };
-    check();
-  }, [user, navigate]);
-
-  const fetchGuardians = async () => {
-    const { data, error } = await supabase
-      .from('guardians')
-      .select('*')
-      .order('created_at', { ascending: false });
-    if (!error) setGuardians(data || []);
-  };
-
-  const fetchApplications = async () => {
-    const { data, error } = await supabase
-      .from('guardian_applications')
-      .select('*')
-      .order('created_at', { ascending: false });
-    if (!error) setApplications(data || []);
-  };
-
-  const fetchInvites = async () => {
-    const { data, error } = await supabase
-      .from('guardian_invites')
-      .select('*')
-      .order('created_at', { ascending: false });
-    if (!error) setInvites(data || []);
-  };
-
-  useEffect(() => {
-    if (activeTab === 'guardians') fetchGuardians();
-    if (activeTab === 'applications') fetchApplications();
-    if (activeTab === 'invites') fetchInvites();
+    loadTab();
+    return () => { active = false; };
   }, [activeTab]);
 
-  const generateInvites = async (e) => {
-    e.preventDefault();
-    setLoading(true);
+  const refreshGuardians = async () => {
+    const data = await runAdminAction('list_guardians');
+    setGuardians(data.guardians || []);
+  };
+
+  const refreshApplications = async () => {
+    const data = await runAdminAction('list_applications');
+    setApplications(data.applications || []);
+  };
+
+  const refreshInvites = async () => {
+    const data = await runAdminAction('list_invites');
+    setInvites(data.invites || []);
+  };
+
+  const generateInvites = async (event) => {
+    event.preventDefault();
+    if (!eligibilityConfirmed) {
+      showToast.error('Confirm that the intended applicant meets the required adult and guardian eligibility criteria before issuing an invitation.');
+      return;
+    }
+    if (emailInput.trim() && countInput !== 1) {
+      showToast.error('An email-bound invitation must be generated one at a time.');
+      return;
+    }
+
+    setActionLoading(true);
     try {
-      const res = await fetch(`${EDGE_URL}/generate-guardian-invites`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email: emailInput || undefined,
-          count: countInput,
-          created_by: user.id,
-        }),
+      const data = await runAdminAction('create_invites', {
+        email: emailInput.trim() || null,
+        count: countInput,
+        eligibility_confirmed: true,
       });
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || 'Failed to generate invites');
-      }
-      const { invites } = await res.json();
-      showToast.success(`✅ Generated ${invites.length} invite(s)`);
+      setIssuedTokens(data.invites || []);
       setEmailInput('');
       setCountInput(1);
-      fetchInvites();
-    } catch (err) {
-      showToast.error('❌ ' + err.message);
+      setEligibilityConfirmed(false);
+      await refreshInvites();
+      showToast.success('Invitation created. Copy the token now; it will not be shown again.');
+    } catch (error) {
+      showToast.error(error.message || 'Could not create invitation.');
     } finally {
-      setLoading(false);
+      setActionLoading(false);
     }
   };
 
-  const revokeInvite = async (token) => {
-    if (!confirm('Revoke this invite?')) return;
-    await supabase.from('guardian_invites').delete().eq('token', token);
-    fetchInvites();
-    showToast.success('🗑️ Invite revoked.');
+  const copyInviteToken = async (token) => {
+    try {
+      await navigator.clipboard.writeText(token);
+      showToast.success('Invitation token copied.');
+    } catch {
+      window.prompt('Copy this invitation token. It will not be shown again:', token);
+    }
   };
 
-  const approveApplication = async (applicationId) => {
-    if (!confirm('Approve this application?')) return;
+  const revokeInvite = async (inviteId) => {
+    if (!window.confirm('Revoke this unused invitation?')) return;
+    setActionLoading(true);
     try {
-      const res = await fetch(`${EDGE_URL}/approve-guardian`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ application_id: applicationId }),
+      await runAdminAction('revoke_invite', { invite_id: inviteId });
+      await refreshInvites();
+      showToast.success('Invitation revoked.');
+    } catch (error) {
+      showToast.error(error.message || 'Could not revoke invitation.');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const reviewApplication = async (applicationId, decision) => {
+    const question = decision === 'approved'
+      ? 'Approve this guardian application? Confirm that the required eligibility and qualification checks have been completed.'
+      : 'Reject this guardian application?';
+    if (!window.confirm(question)) return;
+    const reviewNotes = decision === 'rejected'
+      ? (window.prompt('Optional review note (avoid sensitive identity details):') || '')
+      : '';
+
+    setActionLoading(true);
+    try {
+      await runAdminAction('review_application', {
+        application_id: applicationId,
+        decision,
+        review_notes: reviewNotes,
       });
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || 'Failed to approve');
-      }
-      showToast.success('✅ Application approved!');
-      fetchApplications();
-      fetchGuardians();
-    } catch (err) {
-      showToast.error('❌ ' + err.message);
+      await Promise.all([refreshApplications(), refreshGuardians()]);
+      showToast.success(decision === 'approved' ? 'Guardian application approved.' : 'Guardian application rejected.');
+    } catch (error) {
+      showToast.error(error.message || 'Could not review application.');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const revokeGuardian = async (guardianId) => {
+    if (!window.confirm('Revoke this guardian profile and cancel its active assignments?')) return;
+    const reason = window.prompt('Reason for revocation (optional):') || '';
+    setActionLoading(true);
+    try {
+      await runAdminAction('revoke_guardian', { guardian_id: guardianId, reason });
+      await refreshGuardians();
+      showToast.success('Guardian access revoked.');
+    } catch (error) {
+      showToast.error(error.message || 'Could not revoke guardian access.');
+    } finally {
+      setActionLoading(false);
     }
   };
 
   const handleExportGuardians = async () => {
     try {
-      await exportGuardiansCSV();
-      showToast.success('📥 Guardians exported successfully!');
-    } catch (err) {
-      showToast.error('❌ ' + err.message);
+      await exportGuardiansCSV(guardians);
+      showToast.success('Guardians exported.');
+    } catch (error) {
+      showToast.error(error.message || 'Could not export guardians.');
     }
   };
 
   const handleExportApplications = async () => {
     try {
-      await exportApplicationsCSV();
-      showToast.success('📥 Applications exported successfully!');
-    } catch (err) {
-      showToast.error('❌ ' + err.message);
+      await exportApplicationsCSV(applications);
+      showToast.success('Applications exported.');
+    } catch (error) {
+      showToast.error(error.message || 'Could not export applications.');
     }
   };
 
-  if (checking) return <ZencaLoader fullScreen />;
-  if (!subscribed) return null; // Already redirected
+  const tabs = ['guardians', 'applications', 'invites'];
 
   return (
     <div className="max-w-6xl mx-auto">
-      <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Admin Dashboard</h1>
+      <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Platform Administration</h1>
+      <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">Guardian applications, invitations and verified profiles.</p>
 
-      {/* Tabs */}
       <div className="border-b border-gray-200 dark:border-gray-700 mt-4">
-        <nav className="-mb-px flex space-x-8">
-          {['guardians', 'applications', 'invites', 'analytics'].map((tab) => (
+        <nav className="-mb-px flex flex-wrap gap-6" aria-label="Administrator sections">
+          {tabs.map((tab) => (
             <button
               key={tab}
+              type="button"
               onClick={() => setActiveTab(tab)}
+              aria-current={activeTab === tab ? 'page' : undefined}
               className={`py-2 px-1 border-b-2 font-medium text-sm ${
                 activeTab === tab
                   ? 'border-primary text-primary'
@@ -179,167 +212,175 @@ export default function AdminDashboard() {
         </nav>
       </div>
 
-      {/* Content */}
-      <div className="mt-6">
-        {/* GUARDIANS TAB */}
-        {activeTab === 'guardians' && (
-          <div>
-            <div className="flex justify-between items-center mb-4">
-              <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Guardians</h2>
-              <button
-                onClick={handleExportGuardians}
-                className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-md text-sm"
-              >
-                📥 Export CSV
-              </button>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-                <thead>
-                  <tr>
+      {loading ? <div className="py-10"><ZencaLoader size="sm" /></div> : (
+        <div className="mt-6">
+          {activeTab === 'guardians' && (
+            <section>
+              <div className="flex justify-between items-center gap-3 mb-4">
+                <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Guardian profiles</h2>
+                <button type="button" onClick={handleExportGuardians} disabled={actionLoading || guardians.length === 0} className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-md text-sm disabled:opacity-50">
+                  Export CSV
+                </button>
+              </div>
+              <div className="overflow-x-auto bg-white dark:bg-gray-800 rounded-lg shadow">
+                <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+                  <thead><tr>
                     <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Name</th>
                     <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Email</th>
+                    <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Certification</th>
                     <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Status</th>
                     <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Reputation</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
-                  {guardians.map((g) => (
-                    <tr key={g.device_uuid}>
-                      <td className="px-4 py-2 text-sm text-gray-900 dark:text-white">{g.full_name}</td>
-                      <td className="px-4 py-2 text-sm text-gray-600 dark:text-gray-400">{g.email}</td>
-                      <td className="px-4 py-2 text-sm">
-                        <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${g.is_available ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'}`}>
-                          {g.is_available ? 'Available' : 'Offline'}
-                        </span>
-                      </td>
-                      <td className="px-4 py-2 text-sm text-gray-600 dark:text-gray-400">{g.reputation_score?.toFixed(1) || '5.0'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
+                    <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Action</th>
+                  </tr></thead>
+                  <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
+                    {guardians.map((guardian) => (
+                      <tr key={guardian.id}>
+                        <td className="px-4 py-2 text-sm text-gray-900 dark:text-white">{guardian.full_name}</td>
+                        <td className="px-4 py-2 text-sm text-gray-600 dark:text-gray-400">{guardian.email || '—'}</td>
+                        <td className="px-4 py-2 text-sm text-gray-600 dark:text-gray-400">{guardian.certification || 'Other'}</td>
+                        <td className="px-4 py-2 text-sm">
+                          <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${guardian.revoked_at ? 'bg-red-100 text-red-800' : guardian.is_verified ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'}`}>
+                            {guardian.revoked_at ? 'Revoked' : guardian.is_verified ? (guardian.is_available ? 'Available' : 'Offline') : 'Unverified'}
+                          </span>
+                        </td>
+                        <td className="px-4 py-2 text-sm text-gray-600 dark:text-gray-400">{Number(guardian.reputation_score ?? 5).toFixed(1)}</td>
+                        <td className="px-4 py-2 text-sm">
+                          {guardian.is_verified && !guardian.revoked_at && (
+                            <button type="button" disabled={actionLoading} onClick={() => revokeGuardian(guardian.id)} className="text-red-600 hover:underline disabled:opacity-50">Revoke</button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                    {guardians.length === 0 && <tr><td colSpan="6" className="px-4 py-6 text-center text-sm text-gray-500">No guardian profiles found.</td></tr>}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
 
-        {/* APPLICATIONS TAB */}
-        {activeTab === 'applications' && (
-          <div>
-            <div className="flex justify-between items-center mb-4">
-              <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Applications</h2>
-              <button
-                onClick={handleExportApplications}
-                className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-md text-sm"
-              >
-                📥 Export CSV
-              </button>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-                <thead>
-                  <tr>
-                    <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Name</th>
-                    <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Email</th>
+          {activeTab === 'applications' && (
+            <section>
+              <div className="flex justify-between items-center gap-3 mb-4">
+                <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Guardian applications</h2>
+                <button type="button" onClick={handleExportApplications} disabled={actionLoading || applications.length === 0} className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-md text-sm disabled:opacity-50">
+                  Export CSV
+                </button>
+              </div>
+              <div className="overflow-x-auto bg-white dark:bg-gray-800 rounded-lg shadow">
+                <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+                  <thead><tr>
+                    <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Applicant</th>
+                    <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Email / Phone</th>
+                    <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Certification</th>
                     <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Status</th>
                     <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
-                  {applications.map((app) => (
-                    <tr key={app.id}>
-                      <td className="px-4 py-2 text-sm text-gray-900 dark:text-white">{app.full_name}</td>
-                      <td className="px-4 py-2 text-sm text-gray-600 dark:text-gray-400">{app.email}</td>
-                      <td className="px-4 py-2 text-sm">
-                        <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${app.status === 'pending' ? 'bg-yellow-100 text-yellow-800' : app.status === 'approved' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
-                          {app.status}
-                        </span>
-                      </td>
-                      <td className="px-4 py-2 text-sm">
-                        {app.status === 'pending' && (
-                          <button
-                            onClick={() => approveApplication(app.id)}
-                            className="bg-green-600 hover:bg-green-700 text-white px-2 py-1 rounded-md text-xs"
-                          >
-                            Approve
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
+                  </tr></thead>
+                  <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
+                    {applications.map((application) => (
+                      <tr key={application.id}>
+                        <td className="px-4 py-2 text-sm text-gray-900 dark:text-white">{application.full_name}</td>
+                        <td className="px-4 py-2 text-sm text-gray-600 dark:text-gray-400">{application.email || '—'}<br />{application.phone}</td>
+                        <td className="px-4 py-2 text-sm text-gray-600 dark:text-gray-400">{application.certification || 'Other'}</td>
+                        <td className="px-4 py-2 text-sm">
+                          <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${application.status === 'pending' ? 'bg-yellow-100 text-yellow-800' : application.status === 'approved' ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-700'}`}>
+                            {application.status}
+                          </span>
+                        </td>
+                        <td className="px-4 py-2 text-sm">
+                          {application.status === 'pending' && (
+                            <div className="flex gap-2">
+                              <button type="button" disabled={actionLoading} onClick={() => reviewApplication(application.id, 'approved')} className="bg-green-600 hover:bg-green-700 text-white px-2 py-1 rounded-md text-xs disabled:opacity-50">Approve</button>
+                              <button type="button" disabled={actionLoading} onClick={() => reviewApplication(application.id, 'rejected')} className="bg-red-600 hover:bg-red-700 text-white px-2 py-1 rounded-md text-xs disabled:opacity-50">Reject</button>
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                    {applications.length === 0 && <tr><td colSpan="5" className="px-4 py-6 text-center text-sm text-gray-500">No guardian applications found.</td></tr>}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
 
-        {/* INVITES TAB */}
-        {activeTab === 'invites' && (
-          <div>
-            <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Invites</h2>
-            <div className="mt-4 bg-white dark:bg-gray-800 p-4 rounded-lg shadow">
-              <form onSubmit={generateInvites} className="space-y-3">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">Email (optional for single invite)</label>
-                  <input
-                    type="email"
-                    className="mt-1 block w-full border border-gray-300 dark:border-gray-600 rounded-md p-2 dark:bg-gray-700 dark:text-white"
-                    value={emailInput}
-                    onChange={(e) => setEmailInput(e.target.value)}
-                    placeholder="email@example.com"
-                  />
+          {activeTab === 'invites' && (
+            <section>
+              <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Guardian invitations</h2>
+              <div className="mt-4 bg-white dark:bg-gray-800 p-4 rounded-lg shadow">
+                <p className="text-sm text-gray-600 dark:text-gray-300 mb-3">
+                  Only issue an invitation after completing the approved adult-age and guardian-eligibility checks. Tokens are stored as hashes and displayed only once.
+                </p>
+                <form onSubmit={generateInvites} className="space-y-3">
+                  <div>
+                    <label htmlFor="inviteEmail" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Applicant email (optional, for a single invitation)</label>
+                    <input id="inviteEmail" type="email" maxLength={254} value={emailInput} onChange={(event) => setEmailInput(event.target.value)} placeholder="applicant@example.com" className="mt-1 block w-full border border-gray-300 dark:border-gray-600 rounded-md p-2 dark:bg-gray-700 dark:text-white" />
+                  </div>
+                  <div>
+                    <label htmlFor="inviteCount" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Number of invitations</label>
+                    <input id="inviteCount" type="number" min="1" max="20" value={countInput} onChange={(event) => setCountInput(Math.min(20, Math.max(1, Number.parseInt(event.target.value, 10) || 1)))} className="mt-1 block w-full border border-gray-300 dark:border-gray-600 rounded-md p-2 dark:bg-gray-700 dark:text-white" />
+                  </div>
+                  <label className="flex items-start gap-2 text-sm text-gray-700 dark:text-gray-300">
+                    <input type="checkbox" checked={eligibilityConfirmed} onChange={(event) => setEligibilityConfirmed(event.target.checked)} className="mt-1" />
+                    <span>I confirm that the intended applicant(s) meet the required adult-age and guardian eligibility criteria through the approved verification process.</span>
+                  </label>
+                  <button type="submit" disabled={actionLoading || !eligibilityConfirmed} className="bg-primary hover:bg-red-700 text-white px-4 py-2 rounded-md disabled:opacity-50">
+                    {actionLoading ? 'Creating…' : 'Create invitation'}
+                  </button>
+                </form>
+              </div>
+
+              {issuedTokens.length > 0 && (
+                <div className="mt-4 rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950 p-4">
+                  <h3 className="font-semibold text-amber-900 dark:text-amber-100">Copy these tokens now</h3>
+                  <p className="text-sm text-amber-800 dark:text-amber-200 mt-1">The full tokens are not stored and cannot be retrieved after you leave this screen.</p>
+                  <div className="mt-3 space-y-2">
+                    {issuedTokens.map((invite) => (
+                      <div key={invite.id} className="flex flex-wrap items-center gap-2">
+                        <code className="text-sm break-all text-amber-950 dark:text-amber-100">{invite.token}</code>
+                        <button type="button" onClick={() => copyInviteToken(invite.token)} className="text-sm font-semibold text-amber-900 dark:text-amber-100 underline">Copy</button>
+                      </div>
+                    ))}
+                  </div>
+                  <button type="button" onClick={() => setIssuedTokens([])} className="mt-3 text-sm text-amber-900 dark:text-amber-100 underline">Hide tokens</button>
                 </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">Number of invites</label>
-                  <input
-                    type="number"
-                    min="1"
-                    max="100"
-                    className="mt-1 block w-full border border-gray-300 dark:border-gray-600 rounded-md p-2 dark:bg-gray-700 dark:text-white"
-                    value={countInput}
-                    onChange={(e) => setCountInput(Math.max(1, parseInt(e.target.value) || 1))}
-                  />
-                </div>
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="bg-primary hover:bg-red-700 text-white px-4 py-2 rounded-md disabled:opacity-50"
-                >
-                  {loading ? 'Generating...' : 'Generate Invites'}
-                </button>
-              </form>
-            </div>
-            <div className="mt-4 overflow-x-auto">
-              <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-                <thead>
-                  <tr>
-                    <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Token</th>
+              )}
+
+              <div className="mt-4 overflow-x-auto bg-white dark:bg-gray-800 rounded-lg shadow">
+                <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+                  <thead><tr>
+                    <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Token prefix</th>
                     <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Email</th>
-                    <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Used</th>
+                    <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Eligibility checked</th>
+                    <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Status</th>
                     <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Expires</th>
-                    <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
-                  {invites.map((inv) => (
-                    <tr key={inv.id}>
-                      <td className="px-4 py-2 text-sm font-mono text-gray-900 dark:text-white">{inv.token.substring(0, 8)}...</td>
-                      <td className="px-4 py-2 text-sm text-gray-600 dark:text-gray-400">{inv.email || 'Any'}</td>
-                      <td className="px-4 py-2 text-sm">{inv.used_at ? '✅' : '❌'}</td>
-                      <td className="px-4 py-2 text-sm text-gray-600 dark:text-gray-400">{new Date(inv.expires_at).toLocaleDateString()}</td>
-                      <td className="px-4 py-2 text-sm">
-                        <button onClick={() => revokeInvite(inv.token)} className="text-red-600 hover:underline text-xs">Revoke</button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-
-        {/* ANALYTICS TAB */}
-        {activeTab === 'analytics' && <AdminAnalytics />}
-      </div>
+                    <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Action</th>
+                  </tr></thead>
+                  <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
+                    {invites.map((invite) => {
+                      const status = inviteStatus(invite);
+                      return (
+                        <tr key={invite.id}>
+                          <td className="px-4 py-2 text-sm font-mono text-gray-900 dark:text-white">{invite.token_prefix}…</td>
+                          <td className="px-4 py-2 text-sm text-gray-600 dark:text-gray-400">{invite.email || 'Any verified account'}</td>
+                          <td className="px-4 py-2 text-sm text-gray-600 dark:text-gray-400">{new Date(invite.eligibility_verified_at).toLocaleDateString()}</td>
+                          <td className="px-4 py-2 text-sm">{status}</td>
+                          <td className="px-4 py-2 text-sm text-gray-600 dark:text-gray-400">{new Date(invite.expires_at).toLocaleDateString()}</td>
+                          <td className="px-4 py-2 text-sm">
+                            {status === 'Active' && (
+                              <button type="button" disabled={actionLoading} onClick={() => revokeInvite(invite.id)} className="text-red-600 hover:underline disabled:opacity-50">Revoke</button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                    {invites.length === 0 && <tr><td colSpan="6" className="px-4 py-6 text-center text-sm text-gray-500">No invitations found.</td></tr>}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+        </div>
+      )}
     </div>
   );
 }

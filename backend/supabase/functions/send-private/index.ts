@@ -65,6 +65,13 @@ serve(async (req: Request) => {
     if (!message || message.sender_user_id !== authData.user.id) {
       return json({ error: 'Only the message sender can request its notification' }, 403);
     }
+    const { data: rateLimit, error: rateLimitError } = await admin.rpc('consume_rate_limit', {
+      p_user_id: authData.user.id, p_action: 'private_notification', p_limit: 30, p_window_seconds: 60,
+    });
+    if (rateLimitError) return json({ error: 'Private notifications are temporarily unavailable' }, 503);
+    if (rateLimit?.allowed !== true) {
+      return json({ error: 'Too many private notification requests. Try again later.', retry_after: rateLimit.retry_after }, 429);
+    }
 
     const { data: queued, error: queueError } = await admin.rpc('enqueue_chat_message_notifications', {
       p_message_id: message.id,

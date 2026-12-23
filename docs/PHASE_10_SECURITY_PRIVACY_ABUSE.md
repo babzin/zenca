@@ -1,6 +1,6 @@
 # Zenca Phase 10 — Security, Privacy and Abuse Protection
 
-**Status:** All Phase 10 CI checks passed on PR #19; merge verification pending.  
+**Status:** Merged to `master` in PR #19 (commit `19316f0`); all Phase 10 CI checks passed.  
 **Scope:** Core Supabase backend, citizen/guardian PWA, standalone tracker CORS, public privacy notice.  
 **Related repositories:** `babzin/zenca`, `babzin/zenca-website`.
 

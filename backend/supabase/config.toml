@@ -64,7 +64,7 @@ verify_jwt = true
 verify_jwt = true
 
 [functions.process-notification-queue]
-verify_jwt = true
+verify_jwt = false
 
 [functions.unregister-device]
 verify_jwt = true

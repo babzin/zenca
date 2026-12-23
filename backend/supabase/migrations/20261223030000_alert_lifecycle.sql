@@ -38,8 +38,7 @@ alter table public.notification_deliveries
   add column if not exists guardian_alert_id uuid references public.guardian_alerts(id) on delete cascade;
 
 create unique index if not exists notification_deliveries_guardian_assignment_unique_idx
-  on public.notification_deliveries(guardian_alert_id)
-  where guardian_alert_id is not null;
+  on public.notification_deliveries(guardian_alert_id);
 
 -- Emergency alert creation is server-authoritative. Remove browser write paths.
 drop policy if exists alerts_insert_own_pending on public.alerts;
@@ -151,7 +150,7 @@ begin
   if p_user_id is null or p_device_uuid is null or p_idempotency_key is null then
     raise exception 'Invalid alert identity' using errcode = '22023';
   end if;
-  if p_category not in ('kidnapping', 'banditry', 'terrorism', 'accident', 'other') then
+  if p_category is null or p_category not in ('kidnapping', 'banditry', 'terrorism', 'accident', 'other') then
     raise exception 'Invalid alert category' using errcode = '22023';
   end if;
   if p_text is not null and char_length(btrim(p_text)) > 140 then
@@ -309,6 +308,12 @@ begin
       and ga.status in ('accepted', 'en_route', 'arrived')
   ) into v_has_active_assignment;
 
+  if not p_is_available then
+    update public.guardian_alerts
+    set status = 'cancelled', updated_at = now()
+    where guardian_user_id = p_user_id and status = 'pending';
+  end if;
+
   update public.guardians
   set is_available = p_is_available,
       last_active = now(),
@@ -379,7 +384,7 @@ begin
 
   update public.guardians
   set last_location = extensions.st_setsrid(extensions.st_makepoint(p_lng, p_lat), 4326)::extensions.geography,
-      last_location_updated_at = now(),
+      last_location_updated_at = p_captured_at,
       last_active = now()
   where id = v_guardian_id;
 
@@ -439,6 +444,11 @@ begin
     and g.last_location is not null
     and g.last_location_updated_at >= now() - interval '10 minutes'
     and g.last_active >= now() - interval '15 minutes'
+    and not exists (
+      select 1 from public.guardian_alerts active_assignment
+      where active_assignment.guardian_user_id = g.user_id
+        and active_assignment.status in ('pending', 'accepted', 'en_route', 'arrived')
+    )
     and extensions.st_dwithin(g.last_location, v_alert.location, p_radius_m)
   on conflict (alert_id, guardian_user_id) do nothing;
 
@@ -508,6 +518,7 @@ begin
   where ga.alert_id = p_alert_id
     and ga.status = 'pending'
     and g.is_verified = true
+    and g.is_available = true
     and g.revoked_at is null
     and a.deleted = false
     and a.alert_status in ('pending', 'active', 'en_route')
@@ -583,11 +594,16 @@ begin
     from public.notification_deliveries nd
     join public.guardian_alerts ga on ga.id = nd.guardian_alert_id
     join public.alerts a on a.id = nd.alert_id
+    join public.guardian_alerts ga2 on ga2.id = nd.guardian_alert_id
+    join public.guardians g on g.id = ga2.guardian_id
     where nd.alert_id = p_alert_id
       and nd.status in ('queued', 'failed')
       and nd.attempt_count < 3
       and nd.device_token_id is not null
       and ga.status = 'pending'
+      and g.is_verified = true
+      and g.is_available = true
+      and g.revoked_at is null
       and a.alert_status in ('pending', 'active', 'en_route')
       and a.expires_at > now()
     order by nd.created_at
@@ -677,7 +693,7 @@ begin
   if coalesce(auth.role(), '') <> 'service_role' then
     raise exception 'Service role required' using errcode = '42501';
   end if;
-  if p_alert_id is null or p_actor_user_id is null
+  if p_alert_id is null or p_actor_user_id is null or p_action is null
      or p_action not in ('cancel', 'resolve', 'update_text')
      or p_reason is not null and char_length(btrim(p_reason)) > 500
      or p_text is not null and char_length(btrim(p_text)) > 140 then

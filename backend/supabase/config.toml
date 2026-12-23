@@ -56,3 +56,9 @@ verify_jwt = true
 
 [functions.broadcast-alert]
 verify_jwt = true
+
+[functions.update-guardian-availability]
+verify_jwt = true
+
+[functions.update-guardian-location]
+verify_jwt = true

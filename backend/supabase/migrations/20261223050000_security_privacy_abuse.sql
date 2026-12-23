@@ -152,7 +152,11 @@ begin
   delete from public.citizen_devices where user_id = p_user_id;
   get diagnostics v_deleted_devices = row_count;
 
-  update public.audit_logs set actor_user_id = null where actor_user_id = p_user_id;
+  update public.audit_logs
+  set actor_user_id = null,
+      entity_id = null,
+      metadata = '{}'::jsonb
+  where actor_user_id = p_user_id or entity_id = p_user_id;
 
   insert into public.audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
   values (null, 'account_personal_data_erased', 'privacy_request', null,

@@ -209,7 +209,7 @@ begin
   if coalesce(auth.role(), '') <> 'service_role' then
     raise exception 'Service role required' using errcode = '42501';
   end if;
-  if p_user_id is null or p_device_uuid is null
+  if p_user_id is null or p_device_uuid is null or p_action is null
      or p_action not in ('disable_push', 'revoke_device') then
     raise exception 'Invalid device token action' using errcode = '22023';
   end if;
@@ -546,7 +546,9 @@ begin
   with recipients as (
     select dt.id as device_token_id, dt.user_id as recipient_user_id
     from public.device_tokens dt
+    join public.citizen_devices cd on cd.device_uuid = dt.device_uuid and cd.user_id = dt.user_id
     where dt.is_active = true
+      and cd.revoked_at is null
       and dt.user_id <> v_message.sender_user_id
       and dt.user_id = v_alert.user_id
 

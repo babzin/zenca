@@ -58,6 +58,13 @@ serve(async (req: Request) => {
     const admin = createClient(supabaseUrl, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
+    const { data: rateLimit, error: rateLimitError } = await admin.rpc('consume_rate_limit', {
+      p_user_id: authData.user.id, p_action: 'device_location', p_limit: 60, p_window_seconds: 60,
+    });
+    if (rateLimitError) return json({ error: 'Location services are temporarily unavailable' }, 503);
+    if (rateLimit?.allowed !== true) {
+      return json({ error: 'Location updates are arriving too quickly.', retry_after: rateLimit.retry_after }, 429);
+    }
     const { data, error } = await admin.rpc('update_device_location', {
       p_user_id: authData.user.id,
       p_device_uuid: body.device_uuid,

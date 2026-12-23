@@ -90,3 +90,4 @@ jobs:
           deno check backend/supabase/functions/update-device-location/index.ts
           deno check backend/supabase/functions/chat-messages/index.ts
           deno check backend/supabase/functions/send-private/index.ts
+          deno test backend/supabase/functions/_shared/notificationWorkerAuth.test.ts

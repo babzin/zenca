@@ -76,13 +76,32 @@ export const getMyGuardianApplication = async () => {
 };
 
 /** Availability changes are server-authorized; clients cannot update guardian rows. */
-export const updateGuardianAvailability = async (isAvailable) => {
-  const { data, error } = await supabase.functions.invoke('update-guardian-availability', {
-    body: { is_available: Boolean(isAvailable) },
-  });
+export const updateGuardianAvailability = async (isAvailable, location = null) => {
+  const body = { is_available: Boolean(isAvailable) };
+  if (isAvailable) {
+    if (!Number.isFinite(location?.latitude) || !Number.isFinite(location?.longitude)) {
+      throw new Error('A current GPS location is required to go available.');
+    }
+    body.latitude = location.latitude;
+    body.longitude = location.longitude;
+  }
+
+  const { data, error } = await supabase.functions.invoke('update-guardian-availability', { body });
   if (error) throw error;
   if (!data?.success) throw new Error(data?.error || 'Could not update availability.');
   return true;
+};
+
+export const updateGuardianLocation = async (latitude, longitude) => {
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+    throw new Error('A valid GPS location is required.');
+  }
+  const { data, error } = await supabase.functions.invoke('update-guardian-location', {
+    body: { latitude, longitude },
+  });
+  if (error) throw error;
+  if (!data?.success) throw new Error(data?.error || 'Could not update guardian location.');
+  return data;
 };
 
 export const getGuardianAlerts = async (status = null) => {

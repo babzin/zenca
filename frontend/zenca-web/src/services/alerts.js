@@ -3,55 +3,36 @@ import { getDeviceUUID } from './device';
 
 export const uploadAlertPhoto = async () => null;
 
-export const sendAlert = async (text, category, lat, lng, photoBase64 = null, audioBlob = null) => {
-  const device_uuid = await getDeviceUUID();
+export const sendAlert = async (text, category, lat, lng) => {
+  const deviceUuid = await getDeviceUUID();
+  if (!globalThis.crypto?.randomUUID) {
+    throw new Error('This browser cannot securely create an alert request identifier.');
+  }
 
-  // Media upload is not implemented in this MVP yet.
-  const photoUrl = null;
-  const audioUrl = null;
-
-  const { data: alert, error } = await supabase
-    .from('alerts')
-    .insert({
-      device_uuid,
+  const { data, error } = await supabase.functions.invoke('alert-workflow', {
+    body: {
+      action: 'create',
+      device_uuid: deviceUuid,
+      request_id: globalThis.crypto.randomUUID(),
       text: text || null,
       category,
-      location: `POINT(${lng} ${lat})`,
-      photo_url: photoUrl,
-      audio_url: audioUrl,
-      is_guardian_alert: true,
-    })
-    .select('id')
-    .single();
+      latitude: lat,
+      longitude: lng,
+      severity: 'high',
+    },
+  });
 
-  if (error) throw error;
-
-  // The server loads the canonical alert and derives its location and
-  // recipients. The browser supplies only the alert ID, never raw FCM tokens
-  // or a caller-selected device identity.
-  const { data: findData, error: findError } = await supabase.functions.invoke(
-    'find-guardians',
-    { body: { alert_id: alert.id } }
-  );
-  if (findError) {
-    console.warn('Guardian matching failed:', findError.message);
-    return { id: alert.id, status: 'matching_failed' };
+  if (error) throw new Error(error.message || 'Alert request failed.');
+  if (!data?.success || !data.alert_id) {
+    throw new Error(data?.error || 'The alert could not be created.');
   }
 
-  const guardians = findData?.guardians;
-  if (!Array.isArray(guardians) || guardians.length === 0) {
-    return { id: alert.id, status: 'no_guardians' };
-  }
-
-  const { error: notifyError } = await supabase.functions.invoke(
-    'notify-guardians',
-    { body: { alert_id: alert.id } }
-  );
-  if (notifyError) {
-    console.warn('Guardian notification request failed:', notifyError.message);
-    return { id: alert.id, status: 'notification_failed' };
-  }
-  return { id: alert.id, status: 'notification_requested' };
+  return {
+    id: data.alert_id,
+    status: data.duplicate ? 'duplicate' : 'created',
+    duplicate: data.duplicate === true,
+    guardianMatching: data.guardian_matching ?? { status: 'unknown', total_active_assignments: 0 },
+  };
 };
 
 export const fetchNearbyAlerts = async (lat, lng, radius_km = 5) => {
@@ -78,13 +59,22 @@ export const updateAlert = async (id, newText) => {
   if (error) throw error;
 };
 
-export const deleteAlert = async (id) => {
-  const { data: userData, error: userError } = await supabase.auth.getUser();
-  if (userError || !userData.user) throw userError || new Error('Authentication required.');
-  const { error } = await supabase
-    .from('alerts')
-    .update({ deleted: true })
-    .eq('id', id)
-    .eq('user_id', userData.user.id);
-  if (error) throw error;
+export const cancelAlert = async (id, reason = null) => {
+  const { data, error } = await supabase.functions.invoke('alert-workflow', {
+    body: { action: 'cancel', alert_id: id, reason },
+  });
+  if (error) throw new Error(error.message || 'Could not cancel the alert.');
+  if (!data?.success) throw new Error(data?.error || 'Could not cancel the alert.');
+  return data;
 };
+
+export const resolveAlert = async (id, reason = null) => {
+  const { data, error } = await supabase.functions.invoke('alert-workflow', {
+    body: { action: 'resolve', alert_id: id, reason },
+  });
+  if (error) throw new Error(error.message || 'Could not resolve the alert.');
+  if (!data?.success) throw new Error(data?.error || 'Could not resolve the alert.');
+  return data;
+};
+
+export const deleteAlert = cancelAlert;

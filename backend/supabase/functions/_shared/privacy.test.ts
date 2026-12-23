@@ -34,5 +34,5 @@ Deno.test('limits error metadata to safe operational keys and primitive values',
 
 Deno.test('bounds error text and metadata string lengths', () => {
   assertEquals(redactSensitiveText('x'.repeat(1500)).length, 1000);
-  assertEquals(sanitizeErrorMetadata({ route: 'r'.repeat(300) }).route.length, 120);
+  assertEquals(String(sanitizeErrorMetadata({ route: 'r'.repeat(300) }).route).length, 120);
 });

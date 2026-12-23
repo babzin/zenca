@@ -16,11 +16,9 @@ function corsHeadersFor(req: Request) {
       return value;
     }
   });
-  const wildcardAllowed = configuredOrigins.includes('*');
-  const originAllowed = !origin || configuredOrigins.length === 0
-    || wildcardAllowed || configuredOrigins.includes(origin);
+  const originAllowed = !origin || configuredOrigins.includes(origin);
   return {
-    ...(originAllowed ? { 'Access-Control-Allow-Origin': wildcardAllowed ? '*' : (origin || '*') } : {}),
+    ...(origin && originAllowed ? { 'Access-Control-Allow-Origin': origin } : {}),
     'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
     'Vary': 'Origin',

@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(29);
+select plan(31);
 
 insert into auth.users (id, aud, role, email, encrypted_password, is_anonymous)
 values
@@ -182,6 +182,34 @@ select throws_ok(
   'P0001', 'Resolve or cancel active alerts before account erasure',
   'active alerts block account erasure'
 );
+
+insert into public.guardian_alerts (alert_id, guardian_id, guardian_user_id, guardian_device_uuid, status)
+select a.id, g.id, g.user_id, g.device_uuid, 'accepted'
+from public.alerts a
+cross join public.guardians g
+where a.client_request_id = '00000000-0000-4000-8000-000000000922'
+  and g.user_id = '00000000-0000-4000-8000-000000000901';
+
+select throws_ok(
+  $query$select public.erase_user_personal_data('00000000-0000-4000-8000-000000000901')$query$,
+  'P0001', 'Complete or have an administrator revoke active guardian assignments before account erasure',
+  'active guardian assignments block account erasure'
+);
+
+update public.guardian_alerts
+set status = 'completed'
+where guardian_user_id = '00000000-0000-4000-8000-000000000901';
+
+insert into public.staff_members (user_id, role, is_active)
+values ('00000000-0000-4000-8000-000000000901', 'platform_admin', true);
+
+select throws_ok(
+  $query$select public.erase_user_personal_data('00000000-0000-4000-8000-000000000901')$query$,
+  'P0001', 'Active staff must be deactivated before account erasure',
+  'active staff accounts cannot self-delete'
+);
+
+delete from public.staff_members where user_id = '00000000-0000-4000-8000-000000000901';
 
 update public.alerts set alert_status = 'resolved', updated_at = now() - interval '200 days'
 where user_id = '00000000-0000-4000-8000-000000000902';

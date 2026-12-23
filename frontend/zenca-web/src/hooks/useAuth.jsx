@@ -164,7 +164,7 @@ export const AuthProvider = ({ children }) => {
       }
     }
 
-    setUser(data.user);
+    setUser({ ...data.user });
     try {
       await retryDeviceRegistration();
     } catch (error) {

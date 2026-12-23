@@ -51,7 +51,6 @@ export default function GuardianApplication() {
         ref1_phone: form.ref1Phone.trim() || null,
         ref2_name: form.ref2Name.trim() || null,
         ref2_phone: form.ref2Phone.trim() || null,
-        status: 'pending',
       });
       if (error) throw error;
       showToast.success('Application submitted.');

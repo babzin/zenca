@@ -88,6 +88,17 @@ serve(async (req: Request) => {
     }
 
     const action = body?.action;
+    const isInviteCreation = action === 'create_invites';
+    const { data: rateLimit, error: rateLimitError } = await admin.rpc('consume_rate_limit', {
+      p_user_id: authData.user.id,
+      p_action: isInviteCreation ? 'guardian_invitation' : 'guardian_admin',
+      p_limit: isInviteCreation ? 10 : 120,
+      p_window_seconds: isInviteCreation ? 86400 : 60,
+    });
+    if (rateLimitError) return json({ error: 'Administrator services are temporarily unavailable' }, 503);
+    if (rateLimit?.allowed !== true) {
+      return json({ error: 'Too many administrator requests. Try again later.', retry_after: rateLimit.retry_after }, 429);
+    }
 
     if (action === 'list_guardians') {
       const { data, error } = await admin

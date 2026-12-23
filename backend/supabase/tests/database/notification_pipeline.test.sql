@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(42);
+select plan(43);
 
 select ok(not has_table_privilege('authenticated', 'public.notification_deliveries', 'SELECT'),
   'notification delivery records are private to trusted backend code');
@@ -230,10 +230,19 @@ select ok((select is_active = false and last_location is null and last_location_
   where device_uuid = '00000000-0000-4000-8000-000000000313'),
   'invalid FCM token is deactivated and its location is cleared');
 
+select ok((
+  public.register_device_token(
+    '00000000-0000-4000-8000-000000000303',
+    '00000000-0000-4000-8000-000000000313',
+    'fcm-registration-token-guardian-refresh-0000000000000000000000000000000007',
+    'web', null, null
+  )->>'token_registered'
+)::boolean, 'guardian can register a replacement token after an invalid token is retired');
+
 select throws_ok(
   $query$select public.register_device_token(
     '00000000-0000-4000-8000-000000000306',
-    '00000000-0000-4000-8000-000000000316',
+    '00000000-0000-4000-8000-000000000315',
     'fcm-registration-token-transfer-0000000000000000000000000000000005',
     'web', null, null
   )$query$,

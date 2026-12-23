@@ -229,6 +229,19 @@ export const AuthProvider = ({ children }) => {
     if (error) throw error;
     setUser(null);
     setDeviceReady(false);
+
+    // Return the app to its guest-first mode after a permanent account signs out.
+    const { data: anonymousData, error: anonymousError } = await supabase.auth.signInAnonymously();
+    if (anonymousError || !anonymousData.user) {
+      setAuthError(anonymousError || new Error('Could not start a new guest session.'));
+      throw new Error('You are signed out, but guest mode could not be started. Please sign in again.');
+    }
+    setUser(anonymousData.user);
+    try {
+      await retryDeviceRegistration();
+    } catch (registrationError) {
+      console.warn('New guest session device registration needs retry:', registrationError);
+    }
   };
 
   return (

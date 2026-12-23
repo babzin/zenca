@@ -86,8 +86,6 @@ Tracker repository:
 Admin repository:
 - [PR #1](https://github.com/babzin/zenca-admin/pull/1) merged: platform-admin-only login/page guard, disabled public signup, removal of unused NIN/BVN display fields, documentation and static security CI.
 
-Admin repository:
-- Platform-admin-only login and page guard, disabled public signup, and staff-access documentation.
 
 ## 8. Validation and limitations
 

@@ -1,0 +1,14 @@
+-- Zenca database schema source of truth
+--
+-- The database is now managed through ordered, versioned migrations:
+--   backend/supabase/migrations/
+--
+-- Do not maintain a second hand-edited schema in this file. To create a clean
+-- local database and apply every migration, run from the repository root:
+--   supabase --workdir backend db reset
+--
+-- To validate the database test suite:
+--   supabase --workdir backend test db
+--
+-- See docs/PHASE_2_DATABASE_FOUNDATION.md for the data model, ownership rules,
+-- RLS policy summary, privacy decisions and deployment prerequisites.

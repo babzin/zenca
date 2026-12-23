@@ -18,7 +18,7 @@
 - If the email already belongs to another account, the user can sign in. The client retains the original guest session and asks the server to verify both the guest token and the destination account token before transferring records.
 - The service-only database function `merge_anonymous_account` moves the guest-owned data graph in one transaction. It rejects non-anonymous source accounts, anonymous destinations, staff memberships on the source, and conflicting guardian profiles.
 - Device ownership constraints are deferred within the merge transaction so dependent rows move atomically.
-- The merge is idempotent and writes an audit event. Original audit actor IDs are preserved.
+- The merge is idempotent for the same source/destination pair, and a guest source can be transferred to only one permanent destination. It writes an audit event; original audit actor IDs are preserved.
 - If the server rejects the transfer, the client restores the original guest session and its device key. It does not delete either account.
 - Anonymous users cannot use the app's sign-out control because signing out would permanently lose access to an unlinked guest session.
 - A password-reset flow and a Settings action for setting/changing a password are included.
@@ -42,7 +42,7 @@ The PWA registers its device after restoring or creating a session and exposes a
 
 - The PWA's role provider queries `guardians.user_id` and `staff_members.user_id`; it no longer infers staff status from an email address or subscription record.
 - Anonymous users receive only the citizen role.
-- Protected routes wait for role resolution and check server-derived available roles, not the active role selector.
+- Protected routes wait for role resolution and check server-derived available roles, not the active role selector. Only `platform_admin` receives the platform admin route; agency staff roles remain distinct.
 - Guardian profile and assignment queries use `user_id` / `guardian_user_id`, not device UUID as an identity check.
 - Guardian availability updates go through a JWT-verified Edge Function that derives the guardian from the session.
 - Guardian applications require a permanent account. NIN/BVN fields were removed from browser submissions; the current database model does not accept those identifiers.
@@ -54,7 +54,7 @@ The standalone tracker no longer queries private alert, guardian or location tab
 - It requires a permanent signed-in account.
 - It sends only the alert ID to `track-alert`.
 - The Edge Function verifies the user and checks alert ownership, guardian assignment, assigned-agency membership or platform administrator role.
-- Only authorized participants receive alert and responder locations.
+- Only authorized participants receive alert details. A guardian who declines an assignment loses tracking access; live responder location is returned only while an assignment is accepted, en route or arrived.
 - The static tracker uses safe DOM text rendering and polls at a controlled interval.
 - Guest-only sessions must use the original Zenca app/browser or be secured with an email before using the separate tracker origin.
 

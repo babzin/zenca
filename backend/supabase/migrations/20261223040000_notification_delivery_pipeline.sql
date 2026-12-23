@@ -24,6 +24,7 @@ set last_error = left(last_error, 500)
 where last_error is not null and char_length(last_error) > 500;
 
 alter table public.notification_deliveries
+  alter column idempotency_key set default ('legacy:' || gen_random_uuid()::text),
   alter column idempotency_key set not null;
 
 alter table public.notification_deliveries
@@ -649,8 +650,8 @@ begin
     raise exception 'Invalid notification claim arguments' using errcode = '22023';
   end if;
 
-  update public.notification_deliveries
-  set status = case when attempt_count >= 5 then 'dead' else 'queued' end,
+  update public.notification_deliveries nd
+  set status = case when nd.attempt_count >= 5 then 'dead' else 'queued' end,
       next_attempt_at = now(),
       locked_at = null,
       locked_by = null,

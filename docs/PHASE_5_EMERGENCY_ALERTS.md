@@ -63,9 +63,9 @@ The guardian dashboard explains this location use before the availability contro
 
 ## 6. Broadcast authorization
 
-The legacy `broadcast-alert` endpoint no longer trusts a caller-supplied alert object, category, location, device UUID or message. It accepts an alert ID and event type, verifies the caller, loads the canonical alert, authorizes the owner/platform administrator, derives coordinates/content from the stored row, and resolves recipients server-side.
+The legacy `broadcast-alert` endpoint no longer trusts a caller-supplied alert object, category, location, device UUID or message. It accepts an alert ID and event type, verifies the caller, loads the canonical alert, authorizes an active platform administrator, derives coordinates/content from the stored row, and resolves recipients server-side.
 
-The endpoint still performs direct FCM sends and is not yet connected to the alert creation flow. Durable notification queues, deduplication, retries, dead-token cleanup and delivery reporting belong to Phase 6. A successful alert creation or guardian assignment must not be presented as proof that a push notification was delivered.
+The endpoint is currently restricted to active platform administrators, performs direct FCM sends, and is not yet connected to the alert creation flow. Durable notification queues, deduplication, retries, dead-token cleanup and delivery reporting belong to Phase 6. A successful alert creation or guardian assignment must not be presented as proof that a push notification was delivered.
 
 ## 7. Client changes
 

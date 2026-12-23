@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(25);
+select plan(28);
 
 insert into auth.users (id, aud, role, email, encrypted_password, is_anonymous)
 values
@@ -125,6 +125,11 @@ select ok(has_function_privilege('service_role',
   'public.consume_rate_limit(uuid,text,integer,integer)', 'EXECUTE'),
   'service role can consume rate-limit buckets');
 
+select ok((select relrowsecurity from pg_class where oid = 'public.account_erasure_markers'::regclass),
+  'account erasure markers have row-level security enabled');
+select ok(not has_table_privilege('anon', 'public.account_erasure_markers', 'SELECT'),
+  'anonymous users cannot read account erasure markers');
+
 set local role service_role;
 select set_config('request.jwt.claim.role', 'service_role', true);
 
@@ -197,6 +202,10 @@ select is((select count(*)::integer from public.guardian_invites where email = '
   0, 'account erasure removes invitations tied to the account');
 select is((select count(*)::integer from public.audit_logs where action = 'account_personal_data_erased'),
   1, 'account erasure leaves a minimal non-identifying audit event');
+select ok((public.erase_user_personal_data('00000000-0000-4000-8000-000000000902')->>'success')::boolean,
+  'repeating personal-data erasure is safe');
+select is((select count(*)::integer from public.audit_logs where action = 'account_personal_data_erased'),
+  1, 'repeated erasure does not duplicate the anonymized audit event');
 select is((select count(*)::integer from public.audit_logs
   where action = 'test_erasure_event' and actor_user_id is null and entity_id is null and metadata = '{}'::jsonb),
   1, 'account erasure anonymizes related audit actor, subject and metadata');

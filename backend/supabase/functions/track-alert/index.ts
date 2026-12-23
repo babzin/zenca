@@ -150,6 +150,7 @@ serve(async (req: Request) => {
 
     return json({
       success: true,
+      viewer_role: alertOwner ? 'owner' : ownAssignment ? 'guardian' : staffAllowed ? 'staff' : 'unknown',
       alert: {
         id: alert.id,
         text: alert.text,

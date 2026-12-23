@@ -36,3 +36,27 @@ jobs:
 
       - name: Build frontend
         run: npm run build
+
+  database-migration-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Start disposable local Supabase stack
+        run: supabase --workdir backend/supabase start -x studio,edge-runtime,logflare,vector,imgproxy,storage-api,analytics
+
+      - name: Apply database migrations
+        run: supabase --workdir backend/supabase db reset
+
+      - name: Run database security tests
+        run: supabase --workdir backend/supabase test db
+
+      - name: Stop disposable local Supabase stack
+        if: always()
+        run: supabase --workdir backend/supabase stop --no-backup

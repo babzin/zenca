@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(38);
+select plan(41);
 
 select has_table('public', 'citizen_devices', 'citizen device ownership table exists');
 select has_table('public', 'device_tokens', 'private push token table exists');
@@ -18,6 +18,14 @@ select has_table('public', 'staff_members', 'staff role table exists');
 select has_table('public', 'chat_messages', 'chat table exists');
 select has_table('public', 'notification_deliveries', 'notification delivery table exists');
 select has_table('public', 'audit_logs', 'audit log table exists');
+
+select ok(not has_any_column_privilege('authenticated', 'public.trusted_contacts', 'INSERT'),
+  'clients cannot insert trusted contacts directly');
+select ok(not has_any_column_privilege('authenticated', 'public.guardian_applications', 'INSERT'),
+  'clients cannot submit guardian applications without an invitation workflow');
+select ok(has_function_privilege('authenticated',
+  'public.save_trusted_contact(uuid,uuid,text,text,text,boolean)', 'EXECUTE'),
+  'authenticated users can save their own trusted contacts through the owner-bound RPC');
 
 select ok((select relrowsecurity from pg_class where oid = 'public.alerts'::regclass),
   'alerts has row-level security enabled');
@@ -78,6 +86,12 @@ values ('00000000-0000-4000-8000-000000000001',
 insert into public.staff_members (user_id, role)
 values ('00000000-0000-4000-8000-000000000001', 'agency_staff');
 
+-- Seed an application as the trusted database owner so RLS can be tested
+-- without granting browser clients direct INSERT permission.
+insert into public.guardian_applications (user_id, device_uuid, full_name, phone)
+values ('00000000-0000-4000-8000-000000000001',
+        '00000000-0000-4000-8000-000000000011', 'Applicant One', '+2348000000003');
+
 set local role authenticated;
 select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000001', true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
@@ -87,11 +101,14 @@ values ('00000000-0000-4000-8000-000000000011',
         'Owner-only test alert', 'other',
         extensions.st_setsrid(extensions.st_makepoint(3.3792, 6.5244), 4326)::extensions.geography);
 
-insert into public.trusted_contacts (device_uuid, name, phone, relationship)
-values ('00000000-0000-4000-8000-000000000011', 'Private Contact', '+2348000000002', 'family');
-
-insert into public.guardian_applications (device_uuid, full_name, phone)
-values ('00000000-0000-4000-8000-000000000011', 'Applicant One', '+2348000000003');
+select (public.save_trusted_contact(
+  null,
+  '00000000-0000-4000-8000-000000000011',
+  'Private Contact',
+  '+2348000000002',
+  'family',
+  false
+)).id;
 
 select is((select count(*)::integer from public.alerts
   where text = 'Owner-only test alert'), 1,

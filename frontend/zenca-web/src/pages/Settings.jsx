@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { getDeviceUUID } from '../services/device';
 import { getEmergencyNumber } from '../services/emergencyNumber';
+import { supabase } from '../services/supabase';
 import { enablePushNotifications, disablePushNotifications, isPushEnabledOnThisDevice, isFirebaseMessagingConfigured } from '../services/notifications';
 
 export default function Settings() {
@@ -20,6 +21,11 @@ export default function Settings() {
   const [pushLoading, setPushLoading] = useState(false);
   const [pushMessage, setPushMessage] = useState('');
   const [pushError, setPushError] = useState('');
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deleteConfirmation, setDeleteConfirmation] = useState('');
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteLoading, setDeleteLoading] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -100,6 +106,40 @@ export default function Settings() {
       setPasswordError(error.message || 'Could not update password.');
     } finally {
       setPasswordLoading(false);
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    setDeleteError('');
+    if (deleteConfirmation !== 'DELETE_MY_ACCOUNT') {
+      setDeleteError('Type DELETE_MY_ACCOUNT exactly to confirm.');
+      return;
+    }
+    setDeleteLoading(true);
+    try {
+      if (!user?.is_anonymous) {
+        if (!user?.email || !deletePassword) {
+          throw new Error('Enter your account password to reauthenticate before deletion.');
+        }
+        const { error: reauthError } = await supabase.auth.signInWithPassword({
+          email: user.email,
+          password: deletePassword,
+        });
+        if (reauthError) throw new Error('Password verification failed. Your account was not deleted.');
+      }
+
+      const { data, error } = await supabase.functions.invoke('delete-account', {
+        body: { confirmation: 'DELETE_MY_ACCOUNT' },
+      });
+      if (error || data?.success !== true) {
+        throw new Error(data?.error || error?.message || 'Account deletion could not be completed.');
+      }
+      localStorage.clear();
+      window.location.replace('/');
+    } catch (error) {
+      setDeleteError(error.message || 'Account deletion could not be completed.');
+    } finally {
+      setDeleteLoading(false);
     }
   };
 
@@ -233,6 +273,40 @@ export default function Settings() {
           <p className="text-sm text-gray-500 dark:text-gray-400">App Version: 1.0.0</p>
           <p className="text-sm text-gray-500 dark:text-gray-400">Device UUID: <span className="font-mono text-xs">{deviceId}</span></p>
           <p className="text-sm text-gray-500 dark:text-gray-400">Emergency Number: <span className="font-bold text-primary">{emergencyNumber}</span></p>
+        </div>
+
+        <div className="border-t border-red-200 dark:border-red-900 pt-4 space-y-2">
+          <h2 className="font-semibold text-red-700 dark:text-red-300">Delete account and personal data</h2>
+          <p className="text-sm text-gray-600 dark:text-gray-300">
+            This permanently removes your Zenca account, alerts, messages, trusted contacts, device registrations and other personal records. Active alerts, guardian assignments or an active staff role must be resolved first. This action cannot be undone.
+          </p>
+          {!deleteDialogOpen ? (
+            <button type="button" onClick={() => setDeleteDialogOpen(true)} className="rounded-md border border-red-600 px-3 py-2 text-sm font-medium text-red-700 dark:text-red-300">
+              Delete my account
+            </button>
+          ) : (
+            <div className="rounded-md border border-red-300 dark:border-red-800 p-3 space-y-3" role="group" aria-label="Confirm account deletion">
+              {!user?.is_anonymous && (
+                <div>
+                  <label htmlFor="delete-account-password" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Re-enter your account password</label>
+                  <input id="delete-account-password" type="password" autoComplete="current-password" value={deletePassword} onChange={(event) => setDeletePassword(event.target.value)} className="mt-1 block w-full rounded-md border border-gray-300 dark:border-gray-600 p-2 dark:bg-gray-700 dark:text-white" />
+                </div>
+              )}
+              <div>
+                <label htmlFor="delete-account-confirmation" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Type DELETE_MY_ACCOUNT to confirm</label>
+                <input id="delete-account-confirmation" value={deleteConfirmation} onChange={(event) => setDeleteConfirmation(event.target.value)} autoComplete="off" className="mt-1 block w-full rounded-md border border-gray-300 dark:border-gray-600 p-2 dark:bg-gray-700 dark:text-white" />
+              </div>
+              {deleteError && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{deleteError}</p>}
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={handleDeleteAccount} disabled={deleteLoading || deleteConfirmation !== 'DELETE_MY_ACCOUNT' || (!user?.is_anonymous && !deletePassword)} className="rounded-md bg-red-700 px-3 py-2 text-sm font-medium text-white disabled:opacity-50">
+                  {deleteLoading ? 'Deleting account...' : 'Permanently delete account'}
+                </button>
+                <button type="button" onClick={() => { setDeleteDialogOpen(false); setDeleteConfirmation(''); setDeletePassword(''); setDeleteError(''); }} disabled={deleteLoading} className="rounded-md border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 dark:text-gray-200">
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="border-t border-gray-200 dark:border-gray-700 pt-4">

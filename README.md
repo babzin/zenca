@@ -69,7 +69,7 @@ The repository includes an experimental Android shell under `mobile/android`. It
 
 The shortcut is disabled by default, requires explicit opt-in and only opens the SOS confirmation while Zenca is visible. It is not a background, lock-screen or force-stopped trigger. The separate **Volume-key test** screen remains local-only and never sends an alert.
 
-Trusted contacts can be managed in the app. SMS and WhatsApp delivery are not enabled; per-channel consent is recorded separately and must be explicitly confirmed by each contact before a future provider integration can send messages. Do not treat Zenca as a replacement for local emergency services or as a dependable emergency response service until physical-device and staging acceptance is complete.
+Trusted contacts can be managed in the app. Contact-specific SMS and WhatsApp compose actions are gated by server-verified per-channel consent and require the user to review and send the message manually. No automated provider delivery or delivery confirmation is enabled. Do not treat Zenca as a replacement for local emergency services or as a dependable emergency response service until physical-device and staging acceptance is complete.
 
 See:
 - [Phase 13 mobile and SOS architecture](docs/PHASE_13_NATIVE_MOBILE_SOS_ARCHITECTURE.md)
@@ -82,3 +82,4 @@ See:
 - [Phase 19 native Android SOS workflow](docs/PHASE_19_NATIVE_ANDROID_SOS_WORKFLOW.md)
 - [Phase 20 foreground SOS shortcut](docs/PHASE_20_FOREGROUND_SOS_SHORTCUT.md)
 - [Phase 21 trusted-contact consent foundation](docs/PHASE_21_TRUSTED_CONTACT_CONSENT_FOUNDATION.md)
+- [Phase 22 consent-gated manual contact sharing](docs/PHASE_22_TRUSTED_CONTACT_MANUAL_SHARING.md)

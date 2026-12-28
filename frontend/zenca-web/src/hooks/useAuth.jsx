@@ -246,7 +246,10 @@ export const AuthProvider = ({ children }) => {
             globalThis.__ZencaNativeLocationClearPending = false;
             globalThis.__ZencaNativeLocationClearUserId = null;
           }
+          globalThis.__ZencaLastNativeLocation = null;
+          globalThis.__ZencaNativeLocationFix = null;
           localStorage.removeItem(pendingKey);
+          window.dispatchEvent(new Event('zenca-native-location-reset'));
           if (active) setDeviceError(null);
         });
       } catch (error) {

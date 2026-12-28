@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(19);
+select plan(20);
 
 select has_table('public', 'trusted_contact_channel_consents',
   'trusted contact channel consent ledger exists');
@@ -108,6 +108,19 @@ select throws_ok(
   '23514',
   null,
   'consent cannot be recorded without an evidence hash'
+);
+
+select throws_ok(
+  $query$insert into public.trusted_contact_channel_consents (
+    trusted_contact_id, user_id, channel, consent_status, phone_e164_snapshot
+  ) values (
+    '00000000-0000-4000-8000-000000000230',
+    '00000000-0000-4000-8000-000000000210',
+    'sms', 'pending', '08012345678'
+  )$query$,
+  '23514',
+  null,
+  'consent phone snapshots must be valid E.164 numbers'
 );
 select is(public.is_trusted_contact_channel_eligible(
   '00000000-0000-4000-8000-000000000230', 'sms'

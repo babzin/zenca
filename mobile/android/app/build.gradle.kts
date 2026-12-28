@@ -14,8 +14,8 @@ android {
         applicationId = "com.zenca.mobile"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.4.0"
 
         testInstrumentationRunner = "android.test.runner.AndroidJUnitRunner"
     }
@@ -33,5 +33,6 @@ android {
 dependencies {
     implementation("androidx.webkit:webkit:1.12.1")
     implementation("com.google.firebase:firebase-messaging:24.1.0")
+    implementation("com.google.android.gms:play-services-location:21.3.0")
     testImplementation("junit:junit:4.13.2")
 }

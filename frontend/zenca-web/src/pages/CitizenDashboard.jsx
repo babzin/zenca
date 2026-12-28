@@ -43,11 +43,22 @@ export default function CitizenDashboard() {
       }
     };
 
+    const handleNativeSosCancel = () => {
+      nativeSosPromptOpenRef.current = false;
+      nativeSosRequestIdRef.current = null;
+      globalThis.__ZencaNativeSosPending = false;
+      setShowNativeSosPrompt(false);
+      setNativeSosCountdown(null);
+      setNativeSosError('');
+    };
+
     window.addEventListener('zenca-native-sos-trigger', openNativeSosPrompt);
+    window.addEventListener('zenca-native-sos-cancel', handleNativeSosCancel);
     if (globalThis.__ZencaNativeSosPending === true) openNativeSosPrompt();
 
     return () => {
       window.removeEventListener('zenca-native-sos-trigger', openNativeSosPrompt);
+      window.removeEventListener('zenca-native-sos-cancel', handleNativeSosCancel);
     };
   }, [position, sending]);
 

@@ -35,7 +35,9 @@ end;
 $$;
 
 revoke all on function public.clear_device_location_accuracy_on_null()
-  from public, anon, authenticated, service_role;
+  from public, anon, authenticated;
+grant execute on function public.clear_device_location_accuracy_on_null()
+  to service_role;
 
 drop trigger if exists device_tokens_location_accuracy_guard on public.device_tokens;
 create trigger device_tokens_location_accuracy_guard

@@ -1,6 +1,6 @@
 # Zenca Android app
 
-The Android project hosts the existing React/Vite client in a native WebView shell. The web client remains the source of truth for the shared interface.
+The Android project hosts the existing React/Vite client in a native WebView shell and uses native Firebase Cloud Messaging for Android push delivery. The web client remains the source of truth for the shared interface and authenticated device registration.
 
 ## Build and test
 
@@ -24,7 +24,27 @@ The debug APK is created at:
 
 `mobile/android/app/build/outputs/apk/debug/app-debug.apk`
 
-CI performs the same web-build, asset-copy, unit-test and APK-assembly sequence. Generated assets and build output are not committed.
+CI performs the same web-build, asset-copy, unit-test and APK-assembly sequence. Generated web assets and build output are not committed.
+
+## Enable Firebase for a local/device build
+
+1. Register an Android app in the Zenca Firebase project with package name `com.zenca.mobile`.
+2. Download its `google-services.json` into `mobile/android/app/google-services.json`.
+3. Keep that file out of Git. It is ignored by the repository.
+4. Configure the Supabase Edge Function secrets `FCM_PROJECT_ID` and `FCM_SERVICE_ACCOUNT_JSON` with the matching Firebase project and server-side service account.
+5. Preserve `APP_ORIGIN` and add `APP_ORIGINS=https://appassets.androidplatform.net` in Supabase Edge Function secrets.
+
+Without the local Firebase config file, the app still compiles, but Firebase cannot initialize and native notifications remain unavailable.
+
+## Native notification controls
+
+- Open the Android app menu and choose **Enable native notifications**.
+- On Android 13 and later, grant the notification permission when prompted.
+- The app then obtains an FCM token and registers it through the authenticated Supabase device-registration flow.
+- Use **Disable native notifications** in the same menu to delete the FCM token and request server-side token revocation.
+- If notification permission is later disabled in Android settings, the app revokes the token when it next resumes.
+
+FCM auto-init is disabled by default. No token is requested until the user explicitly enables native notifications.
 
 ## WebView security
 
@@ -33,14 +53,12 @@ CI performs the same web-build, asset-copy, unit-test and APK-assembly sequence.
 - Mixed content is blocked and Safe Browsing is enabled.
 - Only the local app-assets origin remains inside the WebView.
 - External HTTP(S) links open in the system browser.
-- No JavaScript interface exposes native methods to web content.
+- No JavaScript interface exposes Android native methods to web content. Native FCM token updates are passed one-way to the trusted local page.
 
 ## Included test screen
 
-Use the native overflow menu's **Volume-key test** entry to open the Phase 14 local test. It observes four Volume Down presses within three seconds only while that screen is visible. Normal system volume control remains active.
+Use the native overflow menu's **Volume-key test** entry to open the Phase 14 local test. It observes four Volume Down presses within three seconds only while that screen is visible. Normal system volume control remains active. It does not send an SOS.
 
 ## Not yet implemented
 
-This shell is not a complete native emergency client. Native Supabase identity/device registration, OAuth/deep-link callback handling, FCM registration, native location permissions, background execution and trusted-contact SMS/WhatsApp delivery remain separate phases. Web push inside Android WebView is not assumed to work.
-
-The volume-key screen is test-only. It does not create alerts, access location or contact anyone, and it does not prove background or lock-screen detection. Do not rely on this prototype for personal safety or emergency response. A release-signed APK and physical-device acceptance are still required.
+Native location permissions/background location, OAuth/deep-link return handling, reliable background volume-key SOS, SMS/WhatsApp delivery and production emergency-response certification remain separate work. Physical-device and live Firebase/Supabase delivery tests are required before release.

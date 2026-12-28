@@ -3,17 +3,19 @@ import { getDeviceUUID } from './device';
 
 export const uploadAlertPhoto = async () => null;
 
-export const sendAlert = async (text, category, lat, lng) => {
+export const sendAlert = async (text, category, lat, lng, requestId = null) => {
   const deviceUuid = await getDeviceUUID();
-  if (!globalThis.crypto?.randomUUID) {
-    throw new Error('This browser cannot securely create an alert request identifier.');
+  const resolvedRequestId = requestId || globalThis.crypto?.randomUUID?.();
+  if (typeof resolvedRequestId !== 'string'
+    || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(resolvedRequestId)) {
+    throw new Error('This device cannot securely create an alert request identifier.');
   }
 
   const { data, error } = await supabase.functions.invoke('alert-workflow', {
     body: {
       action: 'create',
       device_uuid: deviceUuid,
-      request_id: globalThis.crypto.randomUUID(),
+      request_id: resolvedRequestId,
       text: text || null,
       category,
       latitude: lat,

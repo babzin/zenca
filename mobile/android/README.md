@@ -70,3 +70,15 @@ Native location permissions/background location, OAuth/deep-link return handling
 - Choose **Clear shared location** to remove the stored coordinates and accuracy metadata.
 - The app does not request background location permission, run a location foreground service, or poll location in the background.
 - Location sharing requires an active native push registration because the existing nearby-alert workflow targets registered notification devices.
+
+## Foreground volume-key SOS shortcut
+
+- The shortcut is **off by default**. Open the Android app menu and choose **Enable volume-key SOS shortcut** to review and accept its limits.
+- While Zenca is open and visible, four Volume Down presses within three seconds open a 10-second SOS confirmation.
+- No alert is sent unless the user taps **Confirm SOS**. Cancel or timeout sends nothing.
+- A fresh location is required. If none is available, choose **Share current location** from the app menu; the shortcut will not request location automatically.
+- Normal system volume control remains active.
+- Disable the shortcut from the app menu at any time.
+- It is not expected to work while the app is backgrounded, the screen is locked/off, the process is stopped/force-stopped or the OS/OEM blocks key delivery. Physical-device testing is required before relying on it.
+
+The separate **Volume-key test** screen remains local-only and never creates an alert.

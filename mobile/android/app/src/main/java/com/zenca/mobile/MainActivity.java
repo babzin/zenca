@@ -145,6 +145,15 @@ public final class MainActivity extends Activity {
                     return false;
                 }
 
+                if (WebNavigationPolicy.isSmsComposeUri(uri.getScheme())) {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_SENDTO, uri));
+                    } catch (ActivityNotFoundException ignored) {
+                        Toast.makeText(MainActivity.this, "No messaging app is available for this SMS link.", Toast.LENGTH_LONG).show();
+                    }
+                    return true;
+                }
+
                 if (WebNavigationPolicy.isExternalWebUrl(uri.getScheme())) {
                     try {
                         startActivity(new Intent(Intent.ACTION_VIEW, uri));

@@ -15,8 +15,10 @@ import android.location.Location;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.view.Menu;
 import android.view.MenuItem;
+import android.view.KeyEvent;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
@@ -40,7 +42,6 @@ import org.json.JSONObject;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Locale;
-import java.util.UUID;
 
 public final class MainActivity extends Activity {
     public static final String ACTION_NATIVE_FCM_TOKEN_UPDATED =
@@ -51,14 +52,15 @@ public final class MainActivity extends Activity {
     private static final int MENU_DISABLE_NATIVE_PUSH = 103;
     private static final int MENU_SHARE_LOCATION = 104;
     private static final int MENU_CLEAR_LOCATION = 105;
-    private static final int MENU_SEND_SOS = 106;
+    private static final int MENU_ENABLE_SOS_SHORTCUT = 106;
+    private static final int MENU_DISABLE_SOS_SHORTCUT = 107;
     private static final int REQUEST_POST_NOTIFICATIONS = 201;
     private static final int REQUEST_LOCATION_PERMISSIONS = 202;
-    private static final int REQUEST_SOS_LOCATION = 203;
     private static final String APP_ASSET_HOST = "appassets.androidplatform.net";
     private static final String PUSH_PREFS = "zenca_native_push";
     private static final String PREF_FCM_TOKEN = "fcm_token";
     private static final String PREF_DISABLE_PENDING = "disable_pending";
+    private static final String PREF_SOS_SHORTCUT_ENABLED = "sos_shortcut_enabled";
 
     private WebView webView;
     private boolean webPageReady;
@@ -66,7 +68,8 @@ public final class MainActivity extends Activity {
     private String pendingRoute;
     private Location pendingLocationFix;
     private boolean pendingLocationClear;
-    private String pendingSosPayload;
+    private boolean pendingNativeSos;
+    private final FourPressSequenceDetector sosShortcutDetector = new FourPressSequenceDetector();
 
     private final BroadcastReceiver tokenReceiver = new BroadcastReceiver() {
         @Override
@@ -106,7 +109,7 @@ public final class MainActivity extends Activity {
 
         webView = new WebView(this);
         WebSettings settings = webView.getSettings();
-        settings.setUserAgentString(settings.getUserAgentString() + " ZencaAndroid/0.4");
+        settings.setUserAgentString(settings.getUserAgentString() + " ZencaAndroid/0.5");
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(false);
@@ -153,7 +156,7 @@ public final class MainActivity extends Activity {
                 webPageReady = true;
                 syncNativePushStateToWebView();
                 syncNativeLocationStateToWebView();
-                syncNativeSosRequestToWebView();
+                dispatchPendingNativeSos();
                 navigateToPendingRoute();
             }
         });
@@ -201,7 +204,8 @@ public final class MainActivity extends Activity {
         menu.add(Menu.NONE, MENU_DISABLE_NATIVE_PUSH, Menu.NONE, "Disable native notifications");
         menu.add(Menu.NONE, MENU_SHARE_LOCATION, Menu.NONE, "Share current location");
         menu.add(Menu.NONE, MENU_CLEAR_LOCATION, Menu.NONE, "Clear shared location");
-        menu.add(Menu.NONE, MENU_SEND_SOS, Menu.NONE, "Send emergency SOS");
+        menu.add(Menu.NONE, MENU_ENABLE_SOS_SHORTCUT, Menu.NONE, "Enable volume-key SOS shortcut");
+        menu.add(Menu.NONE, MENU_DISABLE_SOS_SHORTCUT, Menu.NONE, "Disable volume-key SOS shortcut");
         return true;
     }
 
@@ -212,6 +216,11 @@ public final class MainActivity extends Activity {
         MenuItem disableItem = menu.findItem(MENU_DISABLE_NATIVE_PUSH);
         if (enableItem != null) enableItem.setVisible(!enabled);
         if (disableItem != null) disableItem.setVisible(enabled);
+        boolean sosEnabled = isSosShortcutEnabled();
+        MenuItem enableSos = menu.findItem(MENU_ENABLE_SOS_SHORTCUT);
+        MenuItem disableSos = menu.findItem(MENU_DISABLE_SOS_SHORTCUT);
+        if (enableSos != null) enableSos.setVisible(!sosEnabled);
+        if (disableSos != null) disableSos.setVisible(sosEnabled);
         return super.onPrepareOptionsMenu(menu);
     }
 
@@ -237,8 +246,12 @@ public final class MainActivity extends Activity {
             clearSharedLocation();
             return true;
         }
-        if (item.getItemId() == MENU_SEND_SOS) {
-            confirmAndSendSos();
+        if (item.getItemId() == MENU_ENABLE_SOS_SHORTCUT) {
+            enableSosShortcut();
+            return true;
+        }
+        if (item.getItemId() == MENU_DISABLE_SOS_SHORTCUT) {
+            disableSosShortcut();
             return true;
         }
         return super.onOptionsItemSelected(item);
@@ -266,15 +279,6 @@ public final class MainActivity extends Activity {
             } else {
                 Toast.makeText(this, "Location permission was not granted.", Toast.LENGTH_LONG).show();
             }
-            return;
-        }
-
-        if (requestCode == REQUEST_SOS_LOCATION) {
-            if (hasForegroundLocationPermission()) {
-                captureSosLocation();
-            } else {
-                Toast.makeText(this, "Location permission was not granted. No SOS was submitted.", Toast.LENGTH_LONG).show();
-            }
         }
     }
 
@@ -284,6 +288,20 @@ public final class MainActivity extends Activity {
         setIntent(intent);
         pendingRoute = routeFromIntent(intent);
         navigateToPendingRoute();
+    }
+
+    @Override
+    public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN
+                && event.getRepeatCount() == 0
+                && isSosShortcutEnabled()) {
+            if (sosShortcutDetector.registerPress(SystemClock.elapsedRealtime())) {
+                sosShortcutDetector.reset();
+                triggerNativeSosPrompt();
+            }
+        }
+        // Preserve the system volume behaviour; this shortcut only observes presses.
+        return super.onKeyDown(keyCode, event);
     }
 
     @Override
@@ -306,110 +324,63 @@ public final class MainActivity extends Activity {
         super.onDestroy();
     }
 
+    private boolean isSosShortcutEnabled() {
+        return getSharedPreferences(PUSH_PREFS, MODE_PRIVATE)
+                .getBoolean(PREF_SOS_SHORTCUT_ENABLED, false);
+    }
 
-    private void confirmAndSendSos() {
+    private void enableSosShortcut() {
         new AlertDialog.Builder(this)
-                .setTitle("Send emergency SOS?")
-                .setMessage("Zenca will request a fresh foreground location and submit an emergency alert through your signed-in account. Continue only if you need help. This does not contact emergency services directly.")
-                .setNegativeButton("Not now", (dialog, which) -> dialog.dismiss())
-                .setPositiveButton("Continue", (dialog, which) -> requestSosLocation())
+                .setTitle("Enable volume-key SOS shortcut?")
+                .setMessage(
+                        "When Zenca is open and visible, four Volume Down presses within three seconds "
+                                + "open an SOS confirmation that expires 10 seconds after a fresh location is available. No alert is sent unless you confirm. "
+                                + "This shortcut does not work while Zenca is in the background, the screen is locked, "
+                                + "or the app process is stopped. Normal volume control remains active."
+                )
+                .setPositiveButton("Enable shortcut", (dialog, which) -> {
+                    getSharedPreferences(PUSH_PREFS, MODE_PRIVATE)
+                            .edit()
+                            .putBoolean(PREF_SOS_SHORTCUT_ENABLED, true)
+                            .apply();
+                    sosShortcutDetector.reset();
+                    invalidateOptionsMenu();
+                    Toast.makeText(this, "Foreground SOS shortcut enabled.", Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton("Cancel", null)
                 .show();
     }
 
-    private void requestSosLocation() {
-        if (!hasForegroundLocationPermission()) {
-            requestPermissions(
-                    new String[]{
-                            Manifest.permission.ACCESS_COARSE_LOCATION,
-                            Manifest.permission.ACCESS_FINE_LOCATION
-                    },
-                    REQUEST_SOS_LOCATION
-            );
-            return;
+    private void disableSosShortcut() {
+        getSharedPreferences(PUSH_PREFS, MODE_PRIVATE)
+                .edit()
+                .putBoolean(PREF_SOS_SHORTCUT_ENABLED, false)
+                .apply();
+        sosShortcutDetector.reset();
+        pendingNativeSos = false;
+        if (webView != null && webPageReady) {
+            webView.evaluateJavascript("window.dispatchEvent(new Event('zenca-native-sos-cancel'));", null);
         }
-        captureSosLocation();
+        invalidateOptionsMenu();
+        Toast.makeText(this, "Volume-key SOS shortcut disabled.", Toast.LENGTH_SHORT).show();
     }
 
-    private void captureSosLocation() {
-        if (!hasForegroundLocationPermission()) return;
-
-        try {
-            FusedLocationProviderClient client = LocationServices.getFusedLocationProviderClient(this);
-            CancellationTokenSource cancellation = new CancellationTokenSource();
-            client.getCurrentLocation(
-                    Priority.PRIORITY_HIGH_ACCURACY,
-                    cancellation.getToken()
-            ).addOnCompleteListener(this, task -> {
-                if (!task.isSuccessful()) {
-                    Toast.makeText(this, "Could not obtain a current location. No SOS was submitted.", Toast.LENGTH_LONG).show();
-                    return;
-                }
-
-                Location location = task.getResult();
-                long now = System.currentTimeMillis();
-                if (location == null || !location.hasAccuracy()
-                        || !NativeLocationPolicy.isValid(
-                                location.getLatitude(),
-                                location.getLongitude(),
-                                location.getAccuracy(),
-                                location.getTime(),
-                                now
-                        )) {
-                    Toast.makeText(this, "A fresh, accurate location is unavailable. No SOS was submitted.", Toast.LENGTH_LONG).show();
-                    return;
-                }
-
-                try {
-                    JSONObject payload = new JSONObject();
-                    payload.put("latitude", location.getLatitude());
-                    payload.put("longitude", location.getLongitude());
-                    payload.put("accuracyM", location.getAccuracy());
-                    payload.put("capturedAt", java.time.Instant.ofEpochMilli(location.getTime()).toString());
-                    payload.put("requestId", UUID.randomUUID().toString());
-                    pendingSosPayload = payload.toString();
-
-                    if (webView == null) {
-                        pendingSosPayload = null;
-                        Toast.makeText(this, "Zenca is not ready. No SOS was submitted.", Toast.LENGTH_LONG).show();
-                        return;
-                    }
-
-                    webPageReady = false;
-                    webView.post(() -> webView.loadUrl("https://" + APP_ASSET_HOST + "/"));
-                    Toast.makeText(this, "Location captured. Completing your SOS request in Zenca.", Toast.LENGTH_LONG).show();
-                } catch (Exception exception) {
-                    pendingSosPayload = null;
-                    Toast.makeText(this, "Could not prepare the SOS request. No alert was submitted.", Toast.LENGTH_LONG).show();
-                }
-            });
-        } catch (SecurityException exception) {
-            Toast.makeText(this, "Location permission is required to send an SOS.", Toast.LENGTH_LONG).show();
-        } catch (RuntimeException exception) {
-            Toast.makeText(this, "Location services are unavailable. No SOS was submitted.", Toast.LENGTH_LONG).show();
-        }
+    private void triggerNativeSosPrompt() {
+        pendingNativeSos = true;
+        dispatchPendingNativeSos();
     }
 
-    private void syncNativeSosRequestToWebView() {
-        if (webView == null || !webPageReady || pendingSosPayload == null) return;
-
-        String payload = pendingSosPayload;
-        pendingSosPayload = null;
-        String script = "window.__ZencaNativeSosRequest = " + payload + ";"
-                + "window.dispatchEvent(new CustomEvent('zenca-native-sos-request', {"
-                + "detail: window.__ZencaNativeSosRequest}));";
-        webView.evaluateJavascript(script, null);
+    private void dispatchPendingNativeSos() {
+        if (!pendingNativeSos || webView == null || !webPageReady) return;
+        pendingNativeSos = false;
+        webView.evaluateJavascript(
+                "window.__ZencaNativeSosPending = true;"
+                        + "window.dispatchEvent(new Event('zenca-native-sos-trigger'));",
+                null
+        );
     }
 
     private void shareCurrentLocation() {
-        if (getStoredFcmToken() == null) {
-            Toast.makeText(
-                    this,
-                    "Enable native notifications first so this registered device can receive nearby alerts.",
-                    Toast.LENGTH_LONG
-            ).show();
-            return;
-        }
-
         if (!hasForegroundLocationPermission()) {
             requestPermissions(
                     new String[]{
@@ -484,6 +455,7 @@ public final class MainActivity extends Activity {
         if (pendingLocationClear) {
             webView.evaluateJavascript(
                     "window.__ZencaNativeLocationFix = null;"
+                            + "window.__ZencaLastNativeLocation = null;"
                             + "window.__ZencaNativeLocationClearPending = true;"
                             + "window.dispatchEvent(new Event('zenca-native-location-clear'));",
                     null
@@ -505,8 +477,9 @@ public final class MainActivity extends Activity {
                 + "}";
         String script = "window.__ZencaNativeLocationClearPending = false;"
                 + "window.__ZencaNativeLocationFix = " + payload + ";"
+                + "window.__ZencaLastNativeLocation = " + payload + ";"
                 + "window.dispatchEvent(new CustomEvent('zenca-native-location', {"
-                + "detail: window.__ZencaNativeLocationFix}));";
+                + "detail: window.__ZencaLastNativeLocation}));";
         webView.evaluateJavascript(script, null);
     }
 

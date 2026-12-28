@@ -5,7 +5,11 @@ import { corsHeadersFor } from '../_shared/cors.ts';
 function json(req: Request, body: Record<string, unknown>, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { ...corsHeadersFor(req), 'Content-Type': 'application/json; charset=utf-8' },
+    headers: {
+      ...corsHeadersFor(req),
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+    },
   });
 }
 

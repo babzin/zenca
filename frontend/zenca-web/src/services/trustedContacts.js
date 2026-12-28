@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
 import { getDeviceUUID } from './device';
+import { normalizeE164Phone } from './share';
 
 async function getCurrentUser() {
   const { data, error } = await supabase.auth.getUser();
@@ -22,12 +23,14 @@ export const getTrustedContacts = async () => {
 
 export const addTrustedContact = async (name, phone, relationship, isPrimary = false) => {
   const user = await getCurrentUser();
+  const normalizedPhone = normalizeE164Phone(phone);
+  if (!normalizedPhone) throw new Error('Enter the phone number in international format, including + and the country code.');
   const deviceUuid = await getDeviceUUID(user.id);
   const { data, error } = await supabase.rpc('save_trusted_contact', {
     p_contact_id: null,
     p_device_uuid: deviceUuid,
     p_name: name.trim(),
-    p_phone: phone.trim(),
+    p_phone: normalizedPhone,
     p_relationship: relationship?.trim() || null,
     p_is_primary: Boolean(isPrimary),
   });
@@ -37,12 +40,14 @@ export const addTrustedContact = async (name, phone, relationship, isPrimary = f
 
 export const updateTrustedContact = async (id, name, phone, relationship, isPrimary = false) => {
   const user = await getCurrentUser();
+  const normalizedPhone = normalizeE164Phone(phone);
+  if (!normalizedPhone) throw new Error('Enter the phone number in international format, including + and the country code.');
   const deviceUuid = await getDeviceUUID(user.id);
   const { data, error } = await supabase.rpc('save_trusted_contact', {
     p_contact_id: id,
     p_device_uuid: deviceUuid,
     p_name: name.trim(),
-    p_phone: phone.trim(),
+    p_phone: normalizedPhone,
     p_relationship: relationship?.trim() || null,
     p_is_primary: Boolean(isPrimary),
   });

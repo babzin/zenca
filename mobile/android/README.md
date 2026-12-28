@@ -61,7 +61,7 @@ Use the native overflow menu's **Volume-key test** entry to open the Phase 14 lo
 
 ## Not yet implemented
 
-Native location permissions/background location, OAuth/deep-link return handling, reliable background volume-key SOS, SMS/WhatsApp delivery and production emergency-response certification remain separate work. Physical-device and live Firebase/Supabase delivery tests are required before release.
+Background location, OAuth/deep-link return handling, reliable background volume-key SOS, SMS/WhatsApp delivery and production emergency-response certification remain separate work. Physical-device and live Firebase/Supabase delivery tests are required before release.
 
 ## Foreground location sharing
 
@@ -74,7 +74,7 @@ Native location permissions/background location, OAuth/deep-link return handling
 ## Foreground volume-key SOS shortcut
 
 - The shortcut is **off by default**. Open the Android app menu and choose **Enable volume-key SOS shortcut** to review and accept its limits.
-- While Zenca is open and visible, four Volume Down presses within three seconds open a 10-second SOS confirmation.
+- While Zenca is open and visible, four Volume Down presses within three seconds open an SOS confirmation that expires 10 seconds after a fresh location is available.
 - No alert is sent unless the user taps **Confirm SOS**. Cancel or timeout sends nothing.
 - A fresh location is required. If none is available, choose **Share current location** from the app menu; the shortcut will not request location automatically.
 - Normal system volume control remains active.

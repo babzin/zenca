@@ -15,8 +15,10 @@ import android.location.Location;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.view.Menu;
 import android.view.MenuItem;
+import android.view.KeyEvent;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
@@ -52,11 +54,15 @@ public final class MainActivity extends Activity {
     private static final int MENU_SHARE_LOCATION = 104;
     private static final int MENU_CLEAR_LOCATION = 105;
     private static final int MENU_SEND_SOS = 106;
+    private static final int MENU_ENABLE_SOS_SHORTCUT = 107;
+    private static final int MENU_DISABLE_SOS_SHORTCUT = 108;
     private static final int REQUEST_POST_NOTIFICATIONS = 201;
     private static final int REQUEST_LOCATION_PERMISSIONS = 202;
     private static final int REQUEST_SOS_LOCATION = 203;
     private static final String APP_ASSET_HOST = "appassets.androidplatform.net";
     private static final String PUSH_PREFS = "zenca_native_push";
+    private static final String SOS_PREFS = "zenca_native_sos";
+    private static final String PREF_SOS_SHORTCUT_ENABLED = "foreground_shortcut_enabled";
     private static final String PREF_FCM_TOKEN = "fcm_token";
     private static final String PREF_DISABLE_PENDING = "disable_pending";
 
@@ -67,6 +73,7 @@ public final class MainActivity extends Activity {
     private Location pendingLocationFix;
     private boolean pendingLocationClear;
     private String pendingSosPayload;
+    private final FourPressSequenceDetector sosShortcutDetector = new FourPressSequenceDetector();
 
     private final BroadcastReceiver tokenReceiver = new BroadcastReceiver() {
         @Override
@@ -186,7 +193,14 @@ public final class MainActivity extends Activity {
     }
 
     @Override
+    protected void onPause() {
+        sosShortcutDetector.reset();
+        super.onPause();
+    }
+
+    @Override
     protected void onStop() {
+        sosShortcutDetector.reset();
         if (tokenReceiverRegistered) {
             unregisterReceiver(tokenReceiver);
             tokenReceiverRegistered = false;
@@ -202,6 +216,8 @@ public final class MainActivity extends Activity {
         menu.add(Menu.NONE, MENU_SHARE_LOCATION, Menu.NONE, "Share current location");
         menu.add(Menu.NONE, MENU_CLEAR_LOCATION, Menu.NONE, "Clear shared location");
         menu.add(Menu.NONE, MENU_SEND_SOS, Menu.NONE, "Send emergency SOS");
+        menu.add(Menu.NONE, MENU_ENABLE_SOS_SHORTCUT, Menu.NONE, "Enable foreground SOS shortcut");
+        menu.add(Menu.NONE, MENU_DISABLE_SOS_SHORTCUT, Menu.NONE, "Disable foreground SOS shortcut");
         return true;
     }
 
@@ -212,6 +228,11 @@ public final class MainActivity extends Activity {
         MenuItem disableItem = menu.findItem(MENU_DISABLE_NATIVE_PUSH);
         if (enableItem != null) enableItem.setVisible(!enabled);
         if (disableItem != null) disableItem.setVisible(enabled);
+        boolean sosShortcutEnabled = isForegroundSosShortcutEnabled();
+        MenuItem enableSosItem = menu.findItem(MENU_ENABLE_SOS_SHORTCUT);
+        MenuItem disableSosItem = menu.findItem(MENU_DISABLE_SOS_SHORTCUT);
+        if (enableSosItem != null) enableSosItem.setVisible(!sosShortcutEnabled);
+        if (disableSosItem != null) disableSosItem.setVisible(sosShortcutEnabled);
         return super.onPrepareOptionsMenu(menu);
     }
 
@@ -239,6 +260,14 @@ public final class MainActivity extends Activity {
         }
         if (item.getItemId() == MENU_SEND_SOS) {
             confirmAndSendSos();
+            return true;
+        }
+        if (item.getItemId() == MENU_ENABLE_SOS_SHORTCUT) {
+            confirmEnableForegroundSosShortcut();
+            return true;
+        }
+        if (item.getItemId() == MENU_DISABLE_SOS_SHORTCUT) {
+            disableForegroundSosShortcut();
             return true;
         }
         return super.onOptionsItemSelected(item);
@@ -287,6 +316,25 @@ public final class MainActivity extends Activity {
     }
 
     @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (event.getAction() == KeyEvent.ACTION_DOWN
+                && ForegroundSosShortcutPolicy.shouldCountPress(
+                        isForegroundSosShortcutEnabled(),
+                        event.getKeyCode(),
+                        KeyEvent.KEYCODE_VOLUME_DOWN,
+                        event.getRepeatCount(),
+                        true
+                )) {
+            boolean completed = sosShortcutDetector.registerPress(SystemClock.elapsedRealtime());
+            if (completed) {
+                confirmAndSendSos();
+            }
+        }
+        // Always delegate so Android and the focused view retain normal volume handling.
+        return super.dispatchKeyEvent(event);
+    }
+
+    @Override
     public void onBackPressed() {
         if (webView != null && webView.canGoBack()) {
             webView.goBack();
@@ -306,6 +354,38 @@ public final class MainActivity extends Activity {
         super.onDestroy();
     }
 
+
+    private boolean isForegroundSosShortcutEnabled() {
+        return getSharedPreferences(SOS_PREFS, MODE_PRIVATE)
+                .getBoolean(PREF_SOS_SHORTCUT_ENABLED, false);
+    }
+
+    private void confirmEnableForegroundSosShortcut() {
+        new AlertDialog.Builder(this)
+                .setTitle("Enable foreground SOS shortcut?")
+                .setMessage("When Zenca is open and visible, four quick Volume Down presses within three seconds will open an SOS confirmation. The volume buttons will keep their normal function. This shortcut does not work when Zenca is in the background, the screen is locked, or the app is force-stopped. It is not a guaranteed emergency feature.")
+                .setNegativeButton("Cancel", (dialog, which) -> dialog.dismiss())
+                .setPositiveButton("Enable", (dialog, which) -> {
+                    getSharedPreferences(SOS_PREFS, MODE_PRIVATE)
+                            .edit()
+                            .putBoolean(PREF_SOS_SHORTCUT_ENABLED, true)
+                            .apply();
+                    sosShortcutDetector.reset();
+                    invalidateOptionsMenu();
+                    Toast.makeText(this, "Foreground SOS shortcut enabled.", Toast.LENGTH_LONG).show();
+                })
+                .show();
+    }
+
+    private void disableForegroundSosShortcut() {
+        getSharedPreferences(SOS_PREFS, MODE_PRIVATE)
+                .edit()
+                .putBoolean(PREF_SOS_SHORTCUT_ENABLED, false)
+                .apply();
+        sosShortcutDetector.reset();
+        invalidateOptionsMenu();
+        Toast.makeText(this, "Foreground SOS shortcut disabled.", Toast.LENGTH_SHORT).show();
+    }
 
     private void confirmAndSendSos() {
         new AlertDialog.Builder(this)

@@ -55,6 +55,15 @@ FCM auto-init is disabled by default. No token is requested until the user expli
 - External HTTP(S) links open in the system browser.
 - No JavaScript interface exposes Android native methods to web content. Native FCM token updates are passed one-way to the trusted local page.
 
+## Optional foreground SOS shortcut
+
+- The shortcut is off by default and must be explicitly enabled from the Android app menu.
+- While Zenca is open and visible, four non-repeated Volume Down presses within three seconds open the same SOS confirmation dialog as the menu action.
+- Confirming continues through the Phase 19 foreground location and authenticated alert workflow. Dismissing the dialog sends nothing.
+- Volume Down continues to control system volume.
+- The shortcut resets when the Activity pauses and does not monitor keys in the background, on the lock screen, after force-stop or during reboot.
+- Android/OEM behaviour can prevent key events from reaching an ordinary app. Physical-device testing is required; this is not a guaranteed emergency trigger.
+
 ## Included test screen
 
 Use the native overflow menu's **Volume-key test** entry to open the Phase 14 local test. It observes four Volume Down presses within three seconds only while that screen is visible. Normal system volume control remains active. It does not send an SOS.

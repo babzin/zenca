@@ -54,6 +54,9 @@ jobs:
 
       - name: Test native SOS request validation
         run: npm run test:native-sos
+ 
+      - name: Test trusted-contact SMS and WhatsApp compose fallback
+        run: npm run test:contact-share
 
   database-migration-tests:
     runs-on: ubuntu-latest

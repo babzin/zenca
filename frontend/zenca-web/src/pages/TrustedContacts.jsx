@@ -54,6 +54,12 @@ export default function TrustedContacts() {
     try {
       if (editingId) {
         await updateTrustedContact(editingId, name, phone, relationship, isPrimary);
+        setConsentInviteLinks((current) => {
+          const next = { ...current };
+          delete next[`${editingId}:sms`];
+          delete next[`${editingId}:whatsapp`];
+          return next;
+        });
         showToast.success('Contact updated.');
       } else {
         await addTrustedContact(name, phone, relationship, isPrimary);
@@ -74,6 +80,12 @@ export default function TrustedContacts() {
     try {
       await deleteTrustedContact(id);
       setContacts((current) => current.filter((contact) => contact.id !== id));
+      setConsentInviteLinks((current) => {
+        const next = { ...current };
+        delete next[`${id}:sms`];
+        delete next[`${id}:whatsapp`];
+        return next;
+      });
       if (editingId === id) resetForm();
       showToast.success('Contact deleted.');
     } catch (error) {

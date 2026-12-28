@@ -446,6 +446,10 @@ export const AuthProvider = ({ children }) => {
     // Revoke this installation before signing out so its push token cannot
     // continue receiving alerts intended for the previous account.
     await unregisterCurrentDevice('revoke_device', data.user.id);
+    globalThis.__ZencaNativeLocationFix = null;
+    globalThis.__ZencaLastNativeLocation = null;
+    globalThis.__ZencaNativeLocationFixUserId = null;
+    globalThis.__ZencaNativeSosPending = false;
 
     const { error } = await supabase.auth.signOut();
     if (error) throw error;

@@ -1,20 +1,122 @@
-import React, { useState } from 'react';
-import { generateShareMessage, shareViaWhatsApp, shareViaTwitter, shareViaFacebook, shareViaTelegram, copyToClipboard, shareViaNative } from '../services/share';
+import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  generateShareMessage,
+  generateTrustedContactMessage,
+  createSmsComposeUrl,
+  createWhatsAppComposeUrl,
+  normalizeE164Phone,
+  shareViaWhatsApp,
+  shareViaTwitter,
+  shareViaFacebook,
+  shareViaTelegram,
+  copyToClipboard,
+  shareViaNative,
+} from '../services/share';
+import { getTrustedContacts } from '../services/trustedContacts';
+import { showToast } from '../utils/toast';
 
 export default function ShareModal({ alert, isOpen, onClose }) {
-  const [showModal, setShowModal] = useState(isOpen);
+  const [contacts, setContacts] = useState([]);
+  const [contactsLoading, setContactsLoading] = useState(false);
+  const [contactsError, setContactsError] = useState('');
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    let active = true;
+    setContactsLoading(true);
+    setContactsError('');
+    getTrustedContacts()
+      .then((data) => {
+        if (active) setContacts(data);
+      })
+      .catch((error) => {
+        if (active) setContactsError(error.message || 'Could not load trusted contacts.');
+      })
+      .finally(() => {
+        if (active) setContactsLoading(false);
+      });
+    return () => { active = false; };
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
   const message = generateShareMessage(alert);
+  const contactMessage = generateTrustedContactMessage(alert);
+
+  const openSms = (phone) => {
+    try {
+      window.location.href = createSmsComposeUrl(phone, contactMessage);
+    } catch (error) {
+      showToast.error(error.message);
+    }
+  };
+
+  const openWhatsApp = (phone) => {
+    try {
+      window.location.href = createWhatsAppComposeUrl(phone, contactMessage);
+    } catch (error) {
+      showToast.error(error.message);
+    }
+  };
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-2xl max-w-md w-full p-6">
-        <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-2">Share Alert</h3>
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4" role="presentation">
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6" role="dialog" aria-modal="true" aria-labelledby="share-alert-title">
+        <h3 id="share-alert-title" className="text-lg font-bold text-gray-900 dark:text-white mb-2">Share Alert</h3>
         <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
-          Share this alert to your social networks or contacts.
+          Choose a trusted contact or share through another app.
         </p>
+
+        <section className="mb-5 rounded-lg border border-gray-200 dark:border-gray-700 p-3">
+          <h4 className="font-semibold text-gray-900 dark:text-white">Trusted contacts</h4>
+          <p className="mt-1 text-xs text-gray-600 dark:text-gray-400">
+            SMS and WhatsApp open a prefilled message for you to review and send. Zenca does not send these messages automatically or confirm delivery. Only message contacts who have agreed to receive emergency alerts.
+          </p>
+
+          {contactsLoading && <p className="mt-3 text-sm text-gray-500">Loading contacts…</p>}
+          {contactsError && <p className="mt-3 text-sm text-red-600" role="alert">{contactsError}</p>}
+          {!contactsLoading && !contactsError && contacts.length === 0 && (
+            <p className="mt-3 text-sm text-gray-600 dark:text-gray-300">
+              No trusted contacts yet. <Link to="/trusted-contacts" onClick={onClose} className="text-blue-600 underline">Add a contact</Link>.
+            </p>
+          )}
+
+          <div className="mt-3 space-y-2">
+            {contacts.map((contact) => {
+              const phone = normalizeE164Phone(contact.phone);
+              return (
+                <div key={contact.id} className="flex items-center justify-between gap-3 rounded-md bg-gray-50 dark:bg-gray-900 p-3">
+                  <div className="min-w-0">
+                    <p className="font-medium text-gray-900 dark:text-white truncate">{contact.name}</p>
+                    <p className="text-xs text-gray-500 dark:text-gray-400">{contact.phone}</p>
+                    {!phone && <p className="text-xs text-amber-700 dark:text-amber-300">Update to +country code format to enable messaging.</p>}
+                  </div>
+                  <div className="flex shrink-0 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openSms(contact.phone)}
+                      disabled={!phone}
+                      className="rounded-md bg-blue-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-40"
+                      aria-label={`Open SMS for ${contact.name}`}
+                    >
+                      SMS
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openWhatsApp(contact.phone)}
+                      disabled={!phone}
+                      className="rounded-md bg-green-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-40"
+                      aria-label={`Open WhatsApp for ${contact.name}`}
+                    >
+                      WhatsApp
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
 
         <div className="grid grid-cols-2 gap-3 mb-4">
           <button
@@ -45,7 +147,7 @@ export default function ShareModal({ alert, isOpen, onClose }) {
             onClick={() => copyToClipboard(message)}
             className="bg-gray-500 hover:bg-gray-600 text-white py-2 px-4 rounded-lg flex items-center justify-center gap-2 col-span-2"
           >
-            <span>📋</span> Copy Link
+            <span>📋</span> Copy Message
           </button>
         </div>
 

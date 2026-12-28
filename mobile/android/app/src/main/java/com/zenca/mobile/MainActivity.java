@@ -10,6 +10,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.location.Location;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -24,6 +25,11 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.webkit.WebViewAssetLoader;
+
+import com.google.android.gms.location.FusedLocationProviderClient;
+import com.google.android.gms.location.LocationServices;
+import com.google.android.gms.location.Priority;
+import com.google.android.gms.tasks.CancellationTokenSource;
 
 import com.google.firebase.FirebaseApp;
 import com.google.firebase.messaging.FirebaseMessaging;
@@ -41,7 +47,10 @@ public final class MainActivity extends Activity {
     private static final int MENU_VOLUME_TEST = 101;
     private static final int MENU_ENABLE_NATIVE_PUSH = 102;
     private static final int MENU_DISABLE_NATIVE_PUSH = 103;
+    private static final int MENU_SHARE_LOCATION = 104;
+    private static final int MENU_CLEAR_LOCATION = 105;
     private static final int REQUEST_POST_NOTIFICATIONS = 201;
+    private static final int REQUEST_LOCATION_PERMISSIONS = 202;
     private static final String APP_ASSET_HOST = "appassets.androidplatform.net";
     private static final String PUSH_PREFS = "zenca_native_push";
     private static final String PREF_FCM_TOKEN = "fcm_token";
@@ -51,6 +60,8 @@ public final class MainActivity extends Activity {
     private boolean webPageReady;
     private boolean tokenReceiverRegistered;
     private String pendingRoute;
+    private Location pendingLocationFix;
+    private boolean pendingLocationClear;
 
     private final BroadcastReceiver tokenReceiver = new BroadcastReceiver() {
         @Override
@@ -90,7 +101,7 @@ public final class MainActivity extends Activity {
 
         webView = new WebView(this);
         WebSettings settings = webView.getSettings();
-        settings.setUserAgentString(settings.getUserAgentString() + " ZencaAndroid/0.3");
+        settings.setUserAgentString(settings.getUserAgentString() + " ZencaAndroid/0.4");
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(false);
@@ -136,6 +147,7 @@ public final class MainActivity extends Activity {
             public void onPageFinished(WebView view, String url) {
                 webPageReady = true;
                 syncNativePushStateToWebView();
+                syncNativeLocationStateToWebView();
                 navigateToPendingRoute();
             }
         });
@@ -155,6 +167,7 @@ public final class MainActivity extends Activity {
         }
         tokenReceiverRegistered = true;
         syncNativePushStateToWebView();
+        syncNativeLocationStateToWebView();
     }
 
     @Override
@@ -180,6 +193,8 @@ public final class MainActivity extends Activity {
         menu.add(Menu.NONE, MENU_VOLUME_TEST, Menu.NONE, "Volume-key test");
         menu.add(Menu.NONE, MENU_ENABLE_NATIVE_PUSH, Menu.NONE, "Enable native notifications");
         menu.add(Menu.NONE, MENU_DISABLE_NATIVE_PUSH, Menu.NONE, "Disable native notifications");
+        menu.add(Menu.NONE, MENU_SHARE_LOCATION, Menu.NONE, "Share current location");
+        menu.add(Menu.NONE, MENU_CLEAR_LOCATION, Menu.NONE, "Clear shared location");
         return true;
     }
 
@@ -207,6 +222,14 @@ public final class MainActivity extends Activity {
             disableNativeNotifications(true);
             return true;
         }
+        if (item.getItemId() == MENU_SHARE_LOCATION) {
+            shareCurrentLocation();
+            return true;
+        }
+        if (item.getItemId() == MENU_CLEAR_LOCATION) {
+            clearSharedLocation();
+            return true;
+        }
         return super.onOptionsItemSelected(item);
     }
 
@@ -217,12 +240,21 @@ public final class MainActivity extends Activity {
             int[] grantResults
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode != REQUEST_POST_NOTIFICATIONS) return;
+        if (requestCode == REQUEST_POST_NOTIFICATIONS) {
+            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                requestNativeFcmToken();
+            } else {
+                Toast.makeText(this, "Notification permission was not granted.", Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
 
-        if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-            requestNativeFcmToken();
-        } else {
-            Toast.makeText(this, "Notification permission was not granted.", Toast.LENGTH_LONG).show();
+        if (requestCode == REQUEST_LOCATION_PERMISSIONS) {
+            if (hasForegroundLocationPermission()) {
+                captureCurrentLocation();
+            } else {
+                Toast.makeText(this, "Location permission was not granted.", Toast.LENGTH_LONG).show();
+            }
         }
     }
 
@@ -252,6 +284,116 @@ public final class MainActivity extends Activity {
             webView = null;
         }
         super.onDestroy();
+    }
+
+    private void shareCurrentLocation() {
+        if (getStoredFcmToken() == null) {
+            Toast.makeText(
+                    this,
+                    "Enable native notifications first so this registered device can receive nearby alerts.",
+                    Toast.LENGTH_LONG
+            ).show();
+            return;
+        }
+
+        if (!hasForegroundLocationPermission()) {
+            requestPermissions(
+                    new String[]{
+                            Manifest.permission.ACCESS_COARSE_LOCATION,
+                            Manifest.permission.ACCESS_FINE_LOCATION
+                    },
+                    REQUEST_LOCATION_PERMISSIONS
+            );
+            return;
+        }
+
+        captureCurrentLocation();
+    }
+
+    private boolean hasForegroundLocationPermission() {
+        return checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED
+                || checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void captureCurrentLocation() {
+        if (!hasForegroundLocationPermission()) return;
+
+        try {
+            FusedLocationProviderClient client = LocationServices.getFusedLocationProviderClient(this);
+            CancellationTokenSource cancellation = new CancellationTokenSource();
+            client.getCurrentLocation(
+                    Priority.PRIORITY_BALANCED_POWER_ACCURACY,
+                    cancellation.getToken()
+            ).addOnCompleteListener(this, task -> {
+                if (!task.isSuccessful()) {
+                    Toast.makeText(this, "Could not obtain a location fix. Try again when location is available.", Toast.LENGTH_LONG).show();
+                    return;
+                }
+
+                Location location = task.getResult();
+                if (location == null || !location.hasAccuracy()
+                        || !NativeLocationPolicy.isValid(
+                                location.getLatitude(),
+                                location.getLongitude(),
+                                location.getAccuracy(),
+                                location.getTime(),
+                                System.currentTimeMillis()
+                        )) {
+                    Toast.makeText(this, "The location fix is unavailable, too old or too imprecise. Try again.", Toast.LENGTH_LONG).show();
+                    return;
+                }
+
+                pendingLocationFix = location;
+                pendingLocationClear = false;
+                syncNativeLocationStateToWebView();
+                Toast.makeText(this, "One-time location fix ready to share.", Toast.LENGTH_SHORT).show();
+            });
+        } catch (SecurityException exception) {
+            Toast.makeText(this, "Location permission is required to share a location.", Toast.LENGTH_LONG).show();
+        } catch (RuntimeException exception) {
+            Toast.makeText(this, "Location services are unavailable on this device.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void clearSharedLocation() {
+        pendingLocationFix = null;
+        pendingLocationClear = true;
+        syncNativeLocationStateToWebView();
+        Toast.makeText(this, "Requesting removal of the previously shared location.", Toast.LENGTH_SHORT).show();
+    }
+
+    private void syncNativeLocationStateToWebView() {
+        if (webView == null || !webPageReady) return;
+
+        if (pendingLocationClear) {
+            webView.evaluateJavascript(
+                    "window.__ZencaNativeLocationFix = null;"
+                            + "window.__ZencaNativeLocationClearPending = true;"
+                            + "window.dispatchEvent(new Event('zenca-native-location-clear'));",
+                    null
+            );
+            pendingLocationClear = false;
+            return;
+        }
+
+        if (pendingLocationFix == null) return;
+        Location location = pendingLocationFix;
+        pendingLocationFix = null;
+
+        String capturedAt = java.time.Instant.ofEpochMilli(location.getTime()).toString();
+        String payload = "{"
+                + "\"latitude\":" + Double.toString(location.getLatitude()) + ","
+                + "\"longitude\":" + Double.toString(location.getLongitude()) + ","
+                + "\"accuracyM\":" + Float.toString(location.getAccuracy()) + ","
+                + "\"capturedAt\":" + JSONObject.quote(capturedAt)
+                + "}";
+        String script = "window.__ZencaNativeLocationClearPending = false;"
+                + "window.__ZencaNativeLocationFix = " + payload + ";"
+                + "window.dispatchEvent(new CustomEvent('zenca-native-location', {"
+                + "detail: window.__ZencaNativeLocationFix}));";
+        webView.evaluateJavascript(script, null);
     }
 
     private void enableNativeNotifications() {

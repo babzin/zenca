@@ -33,12 +33,45 @@ serve(async (req: Request) => {
     const rawBody = await req.text();
     if (rawBody.length > 2048) return json(req, { error: 'Request too large' }, 413);
     const body = JSON.parse(rawBody);
-    if (!validUuid(body?.device_uuid)
-      || typeof body.latitude !== 'number' || !Number.isFinite(body.latitude)
+    const clearLocation = body?.clear === true;
+
+    if (!validUuid(body?.device_uuid)) {
+      return json(req, { error: 'A valid registered device is required' }, 400);
+    }
+
+    if (!clearLocation && (
+      typeof body.latitude !== 'number' || !Number.isFinite(body.latitude)
       || body.latitude < -90 || body.latitude > 90
       || typeof body.longitude !== 'number' || !Number.isFinite(body.longitude)
-      || body.longitude < -180 || body.longitude > 180) {
-      return json(req, { error: 'A valid device and GPS location are required' }, 400);
+      || body.longitude < -180 || body.longitude > 180
+    )) {
+      return json(req, { error: 'A valid GPS location is required' }, 400);
+    }
+
+    let accuracyM: number | null = null;
+    let capturedAtIso = new Date().toISOString();
+    if (!clearLocation) {
+      if (body.accuracy_m !== undefined && body.accuracy_m !== null) {
+        if (typeof body.accuracy_m !== 'number' || !Number.isFinite(body.accuracy_m)
+          || body.accuracy_m < 0 || body.accuracy_m > 10000) {
+          return json(req, { error: 'Location accuracy must be between 0 and 10000 metres' }, 400);
+        }
+        accuracyM = body.accuracy_m;
+      }
+
+      if (body.captured_at !== undefined) {
+        if (typeof body.captured_at !== 'string') {
+          return json(req, { error: 'Location capture time is invalid' }, 400);
+        }
+        const capturedAtMs = Date.parse(body.captured_at);
+        const now = Date.now();
+        if (!Number.isFinite(capturedAtMs)
+          || capturedAtMs < now - 15 * 60 * 1000
+          || capturedAtMs > now + 5 * 60 * 1000) {
+          return json(req, { error: 'Location fix is stale or has an invalid capture time' }, 400);
+        }
+        capturedAtIso = new Date(capturedAtMs).toISOString();
+      }
     }
 
     const authClient = createClient(supabaseUrl, anonKey, {
@@ -58,11 +91,27 @@ serve(async (req: Request) => {
     if (rateLimit?.allowed !== true) {
       return json(req, { error: 'Location updates are arriving too quickly.', retry_after: rateLimit.retry_after }, 429);
     }
-    const { data, error } = await admin.rpc('update_device_location', {
+
+    if (clearLocation) {
+      const { data, error } = await admin.rpc('clear_device_location', {
+        p_user_id: authData.user.id,
+        p_device_uuid: body.device_uuid,
+      });
+      if (error) {
+        const status = error.code === '42501' ? 403 : error.code === '22023' ? 400 : 500;
+        console.error('Device location clear rejected:', error.code);
+        return json(req, { error: 'Could not clear device location' }, status);
+      }
+      return json(req, { success: true, cleared: data?.cleared === true, cleared_at: data?.cleared_at });
+    }
+
+    const { data, error } = await admin.rpc('update_device_location_with_metadata', {
       p_user_id: authData.user.id,
       p_device_uuid: body.device_uuid,
       p_lat: body.latitude,
       p_lng: body.longitude,
+      p_accuracy_m: accuracyM,
+      p_captured_at: capturedAtIso,
     });
     if (error) {
       const status = error.code === '42501' ? 403 : error.code === '22023' ? 400 : 500;
@@ -72,7 +121,11 @@ serve(async (req: Request) => {
         : 'Could not update device location' }, status);
     }
 
-    return json(req, { success: true, updated_at: data?.updated_at });
+    return json(req, {
+      success: true,
+      updated_at: data?.updated_at,
+      accuracy_m: data?.accuracy_m ?? null,
+    });
   } catch (error) {
     console.error('Device location request failed:', error instanceof Error ? error.message : 'unknown');
     return json(req, { error: 'Invalid device location request' }, 400);

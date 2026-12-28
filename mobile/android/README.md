@@ -62,3 +62,11 @@ Use the native overflow menu's **Volume-key test** entry to open the Phase 14 lo
 ## Not yet implemented
 
 Native location permissions/background location, OAuth/deep-link return handling, reliable background volume-key SOS, SMS/WhatsApp delivery and production emergency-response certification remain separate work. Physical-device and live Firebase/Supabase delivery tests are required before release.
+
+## Foreground location sharing
+
+- Choose **Share current location** from the Android app menu to request coarse/fine location permission and share one current fix.
+- Android may provide approximate location. Zenca records the accuracy radius and capture time with the fix.
+- Choose **Clear shared location** to remove the stored coordinates and accuracy metadata.
+- The app does not request background location permission, run a location foreground service, or poll location in the background.
+- Location sharing requires an active native push registration because the existing nearby-alert workflow targets registered notification devices.

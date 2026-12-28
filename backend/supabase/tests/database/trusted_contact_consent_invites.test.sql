@@ -80,7 +80,7 @@ select set_config(
 );
 
 select ok(current_setting('test.phase22_sms_token') ~ '^[0-9a-f]{64}$',
-  'owner receives a high-entropy, one-time 256-bit invitation token');
+  'owner receives a high-entropy 256-bit invitation token');
 select is((select token_hash from public.trusted_contact_consent_invites
   where token_hash = current_setting('test.phase22_sms_hash')),
   current_setting('test.phase22_sms_hash'),

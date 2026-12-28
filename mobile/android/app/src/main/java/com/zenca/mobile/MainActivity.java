@@ -316,20 +316,22 @@ public final class MainActivity extends Activity {
     }
 
     @Override
-    public boolean onKeyDown(int keyCode, KeyEvent event) {
-        if (ForegroundSosShortcutPolicy.shouldCountPress(
-                isForegroundSosShortcutEnabled(),
-                keyCode,
-                KeyEvent.KEYCODE_VOLUME_DOWN,
-                event.getRepeatCount()
-        )) {
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (event.getAction() == KeyEvent.ACTION_DOWN
+                && ForegroundSosShortcutPolicy.shouldCountPress(
+                        isForegroundSosShortcutEnabled(),
+                        event.getKeyCode(),
+                        KeyEvent.KEYCODE_VOLUME_DOWN,
+                        event.getRepeatCount(),
+                        true
+                )) {
             boolean completed = sosShortcutDetector.registerPress(SystemClock.elapsedRealtime());
             if (completed) {
                 confirmAndSendSos();
             }
         }
-        // Preserve Android's normal volume behaviour; this shortcut is an additional signal only.
-        return super.onKeyDown(keyCode, event);
+        // Always delegate so Android and the focused view retain normal volume handling.
+        return super.dispatchKeyEvent(event);
     }
 
     @Override

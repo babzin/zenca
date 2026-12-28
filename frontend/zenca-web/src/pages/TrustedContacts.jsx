@@ -103,7 +103,8 @@ export default function TrustedContacts() {
         </div>
         <div>
           <label htmlFor="trustedPhone" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Phone number *</label>
-          <input id="trustedPhone" type="tel" maxLength={32} autoComplete="tel" placeholder="Phone number" className="mt-1 w-full border border-gray-300 dark:border-gray-600 rounded-md p-2 dark:bg-gray-700 dark:text-white" value={phone} onChange={(event) => setPhone(event.target.value)} required />
+          <input id="trustedPhone" type="tel" maxLength={32} autoComplete="tel" placeholder="+2348012345678" className="mt-1 w-full border border-gray-300 dark:border-gray-600 rounded-md p-2 dark:bg-gray-700 dark:text-white" value={phone} onChange={(event) => setPhone(event.target.value)} required />
+          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Use international E.164 format for future messaging consent. Zenca will not guess a country code.</p>
         </div>
         <div>
           <label htmlFor="trustedRelationship" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Relationship</label>

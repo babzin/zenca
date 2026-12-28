@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLocation } from '../hooks/useLocation';
 import { sendAlert, fetchNearbyAlerts } from '../services/alerts';
@@ -7,6 +7,7 @@ import AlertCard from '../components/AlertCard';
 import ShareModal from '../components/ShareModal';
 import ZencaLoader from '../components/ZencaLoader';
 import { showToast } from '../utils/toast';
+import { isFreshAlertLocation, validateNativeSosRequest } from '../services/nativeSos';
 
 export default function CitizenDashboard() {
   const navigate = useNavigate();
@@ -17,6 +18,7 @@ export default function CitizenDashboard() {
   const [sending, setSending] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
   const [lastAlert, setLastAlert] = useState(null);
+  const sosInFlightRef = useRef(false);
 
   // Fetch alerts when location is available
   useEffect(() => {
@@ -30,18 +32,23 @@ export default function CitizenDashboard() {
     }
   }, [position]);
 
-  const sendSOS = async () => {
-    if (!position) {
-      showToast.error('Location not available. Please enable GPS.');
+  const sendSOS = async (locationOverride = null, requestId = null) => {
+    if (sosInFlightRef.current) return;
+    const selectedPosition = locationOverride || position;
+    if (!isFreshAlertLocation(selectedPosition)) {
+      showToast.error('A fresh, accurate location is required. Please retry GPS and try again.');
       return;
     }
+
+    sosInFlightRef.current = true;
     setSending(true);
     try {
       const alertResult = await sendAlert(
         sosText || 'SOS',
         category,
-        position.lat,
-        position.lng
+        selectedPosition.lat,
+        selectedPosition.lng,
+        requestId
       );
       const alertId = alertResult.id;
       // Fetch the full alert details to share
@@ -72,9 +79,32 @@ export default function CitizenDashboard() {
     } catch (err) {
       showToast.error('❌ Failed to send SOS: ' + err.message);
     } finally {
+      sosInFlightRef.current = false;
       setSending(false);
     }
   };
+
+  useEffect(() => {
+    const handleNativeSos = (event) => {
+      const rawRequest = event?.detail || window.__ZencaNativeSosRequest;
+      window.__ZencaNativeSosRequest = null;
+      const request = validateNativeSosRequest(rawRequest);
+      if (!request) {
+        showToast.error('The native SOS location is invalid or expired. Please try again.');
+        return;
+      }
+      void sendSOS({
+        lat: request.latitude,
+        lng: request.longitude,
+        accuracy: request.accuracyM,
+        timestamp: Date.parse(request.capturedAt),
+      }, request.requestId);
+    };
+
+    window.addEventListener('zenca-native-sos-request', handleNativeSos);
+    if (window.__ZencaNativeSosRequest) handleNativeSos({ detail: window.__ZencaNativeSosRequest });
+    return () => window.removeEventListener('zenca-native-sos-request', handleNativeSos);
+  }, [position, sosText, category]);
 
   if (locationLoading) {
     return <ZencaLoader fullScreen />;

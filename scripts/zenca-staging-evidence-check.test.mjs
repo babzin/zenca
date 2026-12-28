@@ -72,6 +72,7 @@ test("public launch requires every check and all three signoffs", () => {
   value.decision = "public-launch";
   value.signoff.operations = "Ops lead";
   value.signoff.security = "Security lead";
+  value.checks.at(-1).status = "blocked";
   const result = validateEvidence(value);
   assert.ok(result.errors.some(error => error.includes("privacy_legal")));
   assert.ok(result.errors.some(error => error.includes("every required check")));

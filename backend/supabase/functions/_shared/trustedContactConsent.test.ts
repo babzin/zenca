@@ -15,7 +15,7 @@ Deno.test('accepts only 64-character hexadecimal bearer tokens', () => {
 
 Deno.test('hashes token text as SHA-256 hexadecimal', async () => {
   const hash = await sha256Hex('abc');
-  assertEquals(hash, 'b6e6f3b7c3d0e0d2c7c1c9f4c3d1b3d9');
+  assertEquals(hash, 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
   assertEquals(hash.length, 64);
   assert(/^[0-9a-f]{64}$/.test(hash));
 });

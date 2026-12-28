@@ -38,6 +38,11 @@ export const useLocation = () => {
         setError('No shared location. Choose Share current location from the Android app menu.');
         setLoading(false);
       };
+      const handleNativeLocationReset = () => {
+        setPosition(null);
+        setError('Share current location from the Android app menu before sending an SOS.');
+        setLoading(false);
+      };
 
       applyNativeFix(globalThis.__ZencaLastNativeLocation || globalThis.__ZencaNativeLocationFix);
       if (!globalThis.__ZencaLastNativeLocation && !globalThis.__ZencaNativeLocationFix) {
@@ -47,9 +52,11 @@ export const useLocation = () => {
 
       window.addEventListener('zenca-native-location', handleNativeLocation);
       window.addEventListener('zenca-native-location-clear', handleNativeLocationClear);
+      window.addEventListener('zenca-native-location-reset', handleNativeLocationReset);
       return () => {
         window.removeEventListener('zenca-native-location', handleNativeLocation);
         window.removeEventListener('zenca-native-location-clear', handleNativeLocationClear);
+        window.removeEventListener('zenca-native-location-reset', handleNativeLocationReset);
       };
     }
 

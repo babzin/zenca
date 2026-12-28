@@ -65,9 +65,11 @@ This repository represents an evolving project. Code-level integrations do not b
 
 ## Native Android (experimental)
 
-The repository includes an experimental Android shell under `mobile/android`. It packages the existing React/Vite client into a native WebView using AndroidX WebViewAssetLoader. The native shell is not yet a complete emergency client: native authentication callbacks, FCM registration, native location, background behaviour and trusted-contact delivery remain separate implementation and acceptance work.
+The repository includes an experimental Android shell under `mobile/android`. It packages the React/Vite client into a native WebView using AndroidX WebViewAssetLoader. The current implementation includes authenticated device registration, opt-in native FCM, explicit foreground location sharing, a confirmation-first SOS action and an optional foreground-only Volume Down shortcut.
 
-The foreground-only Volume Down sequence screen is a local test and does not send SOS alerts or contact anyone. Do not treat this prototype as a dependable emergency service.
+The shortcut is disabled by default, requires explicit opt-in and only opens the SOS confirmation while Zenca is visible. It is not a background, lock-screen or force-stopped trigger. The separate **Volume-key test** screen remains local-only and never sends an alert.
+
+Trusted contacts can be managed in the app. SMS and WhatsApp delivery are not enabled; per-channel consent is recorded separately and must be explicitly confirmed by each contact before a future provider integration can send messages. Do not treat Zenca as a replacement for local emergency services or as a dependable emergency response service until physical-device and staging acceptance is complete.
 
 See:
 - [Phase 13 mobile and SOS architecture](docs/PHASE_13_NATIVE_MOBILE_SOS_ARCHITECTURE.md)
@@ -77,3 +79,6 @@ See:
 - [Phase 16 Android device registration and CORS](docs/PHASE_16_ANDROID_DEVICE_REGISTRATION.md)
 - [Phase 17 native FCM delivery](docs/PHASE_17_NATIVE_FCM_DELIVERY.md)
 - [Phase 18 native foreground location](docs/PHASE_18_NATIVE_FOREGROUND_LOCATION.md)
+- [Phase 19 native Android SOS workflow](docs/PHASE_19_NATIVE_ANDROID_SOS_WORKFLOW.md)
+- [Phase 20 foreground SOS shortcut](docs/PHASE_20_FOREGROUND_SOS_SHORTCUT.md)
+- [Phase 21 trusted-contact consent foundation](docs/PHASE_21_TRUSTED_CONTACT_CONSENT_FOUNDATION.md)

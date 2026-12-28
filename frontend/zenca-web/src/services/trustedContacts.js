@@ -12,7 +12,7 @@ export const getTrustedContacts = async () => {
   const user = await getCurrentUser();
   const { data, error } = await supabase
     .from('trusted_contacts')
-    .select('id, name, phone, relationship, is_primary, created_at, updated_at')
+    .select('id, name, phone, relationship, is_primary, created_at, updated_at, trusted_contact_channel_consents(channel, consent_status, phone_e164_snapshot, consented_at, declined_at, revoked_at)')
     .eq('user_id', user.id)
     .order('is_primary', { ascending: false })
     .order('created_at', { ascending: true });

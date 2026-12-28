@@ -55,6 +55,9 @@ jobs:
       - name: Test native SOS request validation
         run: npm run test:native-sos
 
+      - name: Test trusted contact consent presentation
+        run: npm run test:trusted-contact-consent
+
   database-migration-tests:
     runs-on: ubuntu-latest
     steps:

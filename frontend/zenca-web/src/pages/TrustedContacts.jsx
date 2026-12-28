@@ -7,6 +7,7 @@ import {
 } from '../services/trustedContacts';
 import { showToast } from '../utils/toast';
 import ZencaLoader from '../components/ZencaLoader';
+import { getTrustedContactChannelConsent, isE164PhoneNumber } from '../services/trustedContactConsent';
 
 export default function TrustedContacts() {
   const [contacts, setContacts] = useState([]);
@@ -93,7 +94,7 @@ export default function TrustedContacts() {
     <div className="max-w-2xl mx-auto">
       <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Trusted Contacts</h1>
       <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">
-        These contacts are attached to your signed-in account, not just one device. You can choose one primary contact.
+        These contacts are attached to your signed-in account, not just one device. You can choose one primary contact. SMS and WhatsApp alerts stay disabled until each contact personally opts in.
       </p>
       <form onSubmit={handleSubmit} className="mt-4 bg-white dark:bg-gray-800 p-4 rounded-lg shadow space-y-3">
         <div>
@@ -102,7 +103,8 @@ export default function TrustedContacts() {
         </div>
         <div>
           <label htmlFor="trustedPhone" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Phone number *</label>
-          <input id="trustedPhone" type="tel" maxLength={32} autoComplete="tel" placeholder="Phone number" className="mt-1 w-full border border-gray-300 dark:border-gray-600 rounded-md p-2 dark:bg-gray-700 dark:text-white" value={phone} onChange={(event) => setPhone(event.target.value)} required />
+          <input id="trustedPhone" type="tel" maxLength={32} autoComplete="tel" placeholder="+2348012345678" className="mt-1 w-full border border-gray-300 dark:border-gray-600 rounded-md p-2 dark:bg-gray-700 dark:text-white" value={phone} onChange={(event) => setPhone(event.target.value)} required />
+          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Use international E.164 format for future messaging consent. Zenca will not guess a country code.</p>
         </div>
         <div>
           <label htmlFor="trustedRelationship" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Relationship</label>
@@ -126,6 +128,11 @@ export default function TrustedContacts() {
               <p className="font-semibold text-gray-900 dark:text-white break-words">{contact.name} {contact.is_primary && <span className="text-xs text-green-700 dark:text-green-300">(Primary)</span>}</p>
               <p className="text-sm text-gray-500 dark:text-gray-400">{contact.phone}</p>
               {contact.relationship && <p className="text-xs text-gray-400 dark:text-gray-500">{contact.relationship}</p>}
+              <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500 dark:text-gray-400" aria-label="Emergency message consent status">
+                <span>SMS: {getTrustedContactChannelConsent(contact, 'sms').label}</span>
+                <span>WhatsApp: {getTrustedContactChannelConsent(contact, 'whatsapp').label}</span>
+              </div>
+              {!isE164PhoneNumber(contact.phone) && <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">Use international E.164 format before requesting messaging consent.</p>}
             </div>
             <div className="flex gap-3 shrink-0">
               <button type="button" onClick={() => editContact(contact)} className="text-blue-600 hover:underline text-sm">Edit</button>

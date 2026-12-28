@@ -76,3 +76,4 @@ See:
 - [Android build instructions](mobile/android/README.md)
 - [Phase 16 Android device registration and CORS](docs/PHASE_16_ANDROID_DEVICE_REGISTRATION.md)
 - [Phase 17 native FCM delivery](docs/PHASE_17_NATIVE_FCM_DELIVERY.md)
+- [Phase 18 native foreground location](docs/PHASE_18_NATIVE_FOREGROUND_LOCATION.md)

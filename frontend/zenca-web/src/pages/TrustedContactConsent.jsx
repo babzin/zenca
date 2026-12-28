@@ -107,7 +107,7 @@ export default function TrustedContactConsent() {
           <>
             <div className="mt-5 rounded-lg border border-gray-200 dark:border-gray-700 p-4">
               <p className="text-sm text-gray-700 dark:text-gray-200">
-                A Zenca user has added a trusted-contact number ending in <strong>{invite.phone_masked}</strong> and is asking whether you agree to receive emergency SOS notifications through <strong>{name}</strong>.
+                A Zenca user has added a trusted-contact number <strong>{invite.phone_masked}</strong> and is asking whether you agree to receive emergency SOS notifications through <strong>{name}</strong>.
               </p>
               <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">
                 This choice applies only to {name}. SMS consent does not grant WhatsApp consent, and WhatsApp consent does not grant SMS consent.

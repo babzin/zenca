@@ -11,13 +11,14 @@ public final class ForegroundSosShortcutPolicyTest {
 
     @Test
     public void countsOnlyWhenTheUserHasEnabledTheShortcut() {
-        assertTrue(ForegroundSosShortcutPolicy.shouldCountPress(true, VOLUME_DOWN, VOLUME_DOWN, 0));
-        assertFalse(ForegroundSosShortcutPolicy.shouldCountPress(false, VOLUME_DOWN, VOLUME_DOWN, 0));
+        assertTrue(ForegroundSosShortcutPolicy.shouldCountPress(true, VOLUME_DOWN, VOLUME_DOWN, 0, true));
+        assertFalse(ForegroundSosShortcutPolicy.shouldCountPress(false, VOLUME_DOWN, VOLUME_DOWN, 0, true));
     }
 
     @Test
     public void ignoresOtherKeysAndRepeatedLongPressEvents() {
-        assertFalse(ForegroundSosShortcutPolicy.shouldCountPress(true, VOLUME_UP, VOLUME_DOWN, 0));
-        assertFalse(ForegroundSosShortcutPolicy.shouldCountPress(true, VOLUME_DOWN, VOLUME_DOWN, 1));
+        assertFalse(ForegroundSosShortcutPolicy.shouldCountPress(true, VOLUME_UP, VOLUME_DOWN, 0, true));
+        assertFalse(ForegroundSosShortcutPolicy.shouldCountPress(true, VOLUME_DOWN, VOLUME_DOWN, 1, true));
+        assertFalse(ForegroundSosShortcutPolicy.shouldCountPress(true, VOLUME_DOWN, VOLUME_DOWN, 0, false));
     }
 }

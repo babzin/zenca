@@ -115,7 +115,7 @@ export default function CitizenDashboard() {
       {/* SOS Button – Big Circle */}
       <div className="flex-1 flex items-center justify-center py-4">
         <button
-          onClick={sendSOS}
+          onClick={() => sendSOS()}
           disabled={sending || !position}
           className="w-56 h-56 rounded-full bg-primary hover:bg-red-700 text-white text-3xl font-bold shadow-2xl transition-transform duration-200 hover:scale-105 focus:outline-none focus:ring-8 focus:ring-red-300 disabled:opacity-50 disabled:cursor-not-allowed"
           style={{
@@ -159,7 +159,7 @@ export default function CitizenDashboard() {
             </span>
           </div>
           <button
-            onClick={sendSOS}
+            onClick={() => sendSOS()}
             disabled={sending || !position}
             className="w-full bg-primary hover:bg-red-700 text-white font-bold py-2 px-4 rounded-md disabled:opacity-50"
           >

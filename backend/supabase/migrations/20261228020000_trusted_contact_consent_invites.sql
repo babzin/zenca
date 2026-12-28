@@ -286,7 +286,10 @@ begin
     raise exception 'Consent record is unavailable' using errcode = 'P0002';
   end if;
 
-  if p_action in ('accept', 'decline') and v_invite.expires_at <= v_now then
+  if p_action in ('accept', 'decline')
+     and v_invite.accepted_at is null
+     and v_invite.declined_at is null
+     and v_invite.expires_at <= v_now then
     raise exception 'Consent invitation has expired' using errcode = '22023';
   end if;
 

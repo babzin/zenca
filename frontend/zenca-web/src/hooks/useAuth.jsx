@@ -178,7 +178,10 @@ export const AuthProvider = ({ children }) => {
       }
     };
 
-    const handleTokenUpdate = () => { syncNativeToken(); };
+    const handleTokenUpdate = () => {
+      localStorage.removeItem(NATIVE_PUSH_DISABLE_PENDING_KEY);
+      syncNativeToken();
+    };
     const handlePushDisabled = () => {
       globalThis.__ZencaNativeFcmToken = null;
       globalThis.__ZencaNativeFcmDisabled = true;

@@ -204,7 +204,7 @@ export default function Settings() {
           </div>
           {nativeAndroid ? (
             <p className="text-sm text-gray-600 dark:text-gray-300">
-              Native notifications are managed from the Android app menu. Choose Enable native notifications to grant permission and register this device, or Disable native notifications to revoke its push token. Browser service-worker push remains disabled in the Android app. Native location permissions are not enabled in this phase.
+              Native notifications are managed from the Android app menu. Choose Enable native notifications to grant permission and register this device, or Disable native notifications to revoke its push token. Browser service-worker push remains disabled. Use the Android menu to share a one-time foreground location or clear the previously shared location. Location permission is requested only when you choose Share current location; Zenca does not request background location or track in the background.
             </p>
           ) : (
             <>

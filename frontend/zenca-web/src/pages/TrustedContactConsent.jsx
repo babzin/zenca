@@ -165,7 +165,7 @@ export default function TrustedContactConsent() {
 
             {invite.status === 'declined' && (
               <p className="mt-6 rounded-md bg-gray-100 dark:bg-gray-800 p-3 text-sm text-gray-700 dark:text-gray-200" role="status">
-                You declined this channel. No consent has been recorded.
+                You declined this channel. No permission to send messages has been granted.
               </p>
             )}
             {invite.status === 'withdrawn' && (

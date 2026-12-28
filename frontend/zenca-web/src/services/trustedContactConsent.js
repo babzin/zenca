@@ -35,15 +35,22 @@ export function getTrustedContactChannelConsent(contact, channel) {
 }
 
 export async function getTrustedContactChannelEligibility(contactIds) {
-  if (!Array.isArray(contactIds) || contactIds.length === 0 || contactIds.length > 20) {
-    return {};
+  if (!Array.isArray(contactIds) || contactIds.length === 0) return {};
+  if (contactIds.length > 100 || contactIds.some((id) => typeof id !== 'string')) {
+    throw new Error('Too many trusted contacts to verify at once.');
   }
-  const { data, error } = await supabase.functions.invoke('trusted-contact-consent-eligibility', {
-    body: { contact_ids: contactIds },
-  });
-  if (error) throw new Error(error.message || 'Could not verify contact messaging consent.');
-  if (data?.success !== true || !data.eligibility || typeof data.eligibility !== 'object') {
-    throw new Error(data?.error || 'Could not verify contact messaging consent.');
+
+  const eligibility = {};
+  for (let index = 0; index < contactIds.length; index += 20) {
+    const batch = contactIds.slice(index, index + 20);
+    const { data, error } = await supabase.functions.invoke('trusted-contact-consent-eligibility', {
+      body: { contact_ids: batch },
+    });
+    if (error) throw new Error(error.message || 'Could not verify contact messaging consent.');
+    if (data?.success !== true || !data.eligibility || typeof data.eligibility !== 'object') {
+      throw new Error(data?.error || 'Could not verify contact messaging consent.');
+    }
+    Object.assign(eligibility, data.eligibility);
   }
-  return data.eligibility;
+  return eligibility;
 }

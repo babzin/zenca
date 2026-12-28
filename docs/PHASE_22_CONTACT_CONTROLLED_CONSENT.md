@@ -26,6 +26,7 @@ Allow a trusted contact, not the account owner, to decide whether they agree to 
 - The link proves possession of the invitation, not independent ownership of the phone number. This phase does not send an OTP or verify the SIM/WhatsApp account. Do not describe the phone number as independently verified.
 - The public preview exposes only the channel and final four digits of the saved number.
 - The raw token is returned once to the owner, is not stored in the database, is not placed in a URL query string and is not logged by the Edge Function.
+- The public consent page skips anonymous account creation, device registration, push setup and location synchronization; a contact can record a choice without creating a Zenca account.
 - The initial accept/decline window is seven days. Once consent is accepted, the original link remains usable for withdrawal even after that window.
 - Consent is separate for SMS and WhatsApp. One channel's decision never grants permission for the other.
 - A phone-number change invalidates the outstanding invitation and any prior consent snapshot.

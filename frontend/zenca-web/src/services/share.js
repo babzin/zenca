@@ -1,6 +1,8 @@
 const getAlertCoordinates = (alert) => {
-  const latitude = Number(alert?.latitude);
-  const longitude = Number(alert?.longitude);
+  if (alert?.latitude === null || alert?.latitude === undefined
+    || alert?.longitude === null || alert?.longitude === undefined) return null;
+  const latitude = Number(alert.latitude);
+  const longitude = Number(alert.longitude);
   if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90
     || !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
     return null;

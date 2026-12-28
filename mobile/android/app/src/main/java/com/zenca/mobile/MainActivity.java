@@ -1,121 +1,195 @@
 package com.zenca.mobile;
 
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
-import android.os.SystemClock;
-import android.view.Gravity;
-import android.view.KeyEvent;
-import android.view.View;
-import android.widget.Button;
-import android.widget.LinearLayout;
+import android.view.Menu;
+import android.view.MenuItem;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import android.widget.TextView;
 
+import androidx.webkit.WebViewAssetLoader;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.Locale;
+
 public final class MainActivity extends Activity {
-    private final FourPressSequenceDetector detector = new FourPressSequenceDetector();
-    private TextView progressText;
-    private TextView statusText;
+    private static final int MENU_VOLUME_TEST = 101;
+    private static final String APP_ASSET_HOST = "appassets.androidplatform.net";
+    private WebView webView;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setGravity(Gravity.CENTER_HORIZONTAL);
-        root.setPadding(dp(24), dp(40), dp(24), dp(24));
-        root.setBackgroundColor(0xFFF7F8FA);
+        if (!hasBundledWebApp()) {
+            TextView missingBundle = new TextView(this);
+            missingBundle.setText(
+                    "Zenca's web bundle is missing. Build the React app and copy its dist "
+                            + "contents into mobile/android/app/src/main/assets before building."
+            );
+            missingBundle.setPadding(48, 48, 48, 48);
+            setContentView(missingBundle);
+            return;
+        }
 
-        TextView title = new TextView(this);
-        title.setText("Zenca Android feasibility test");
-        title.setTextColor(0xFF172033);
-        title.setTextSize(24);
-        title.setGravity(Gravity.CENTER);
-        root.addView(title, matchWrap());
+        WebViewAssetLoader assetLoader = new WebViewAssetLoader.Builder()
+                .addPathHandler("/", new SpaAssetPathHandler(getAssets()))
+                .build();
 
-        TextView explanation = new TextView(this);
-        explanation.setText(
-                "Foreground-only volume-key experiment. Press Volume Down four times "
-                        + "within three seconds to test local detection."
-        );
-        explanation.setTextColor(0xFF4B5563);
-        explanation.setTextSize(16);
-        explanation.setGravity(Gravity.CENTER);
-        explanation.setPadding(0, dp(20), 0, dp(24));
-        root.addView(explanation, matchWrap());
+        webView = new WebView(this);
+        WebSettings settings = webView.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(false);
+        settings.setAllowFileAccessFromFileURLs(false);
+        settings.setAllowUniversalAccessFromFileURLs(false);
+        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        settings.setSafeBrowsingEnabled(true);
+        settings.setSupportZoom(false);
 
-        TextView safetyNotice = new TextView(this);
-        safetyNotice.setText(
-                "TEST MODE ONLY\nNo SOS is created. No location is read. "
-                        + "No trusted contact or emergency service is contacted. "
-                        + "Volume Down continues to control the device volume."
-        );
-        safetyNotice.setTextColor(0xFF7C2D12);
-        safetyNotice.setTextSize(14);
-        safetyNotice.setGravity(Gravity.CENTER);
-        safetyNotice.setPadding(dp(16), dp(16), dp(16), dp(16));
-        safetyNotice.setBackgroundColor(0xFFFFEDD5);
-        root.addView(safetyNotice, matchWrap());
+        webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(
+                    WebView view,
+                    WebResourceRequest request
+            ) {
+                return assetLoader.shouldInterceptRequest(request.getUrl());
+            }
 
-        progressText = new TextView(this);
-        progressText.setTextColor(0xFF172033);
-        progressText.setTextSize(20);
-        progressText.setGravity(Gravity.CENTER);
-        progressText.setPadding(0, dp(32), 0, dp(12));
-        root.addView(progressText, matchWrap());
+            @Override
+            public boolean shouldOverrideUrlLoading(
+                    WebView view,
+                    WebResourceRequest request
+            ) {
+                Uri uri = request.getUrl();
+                if (WebNavigationPolicy.isInternalAssetUrl(
+                        uri.getScheme(), uri.getHost(), uri.getPath()
+                )) {
+                    return false;
+                }
 
-        statusText = new TextView(this);
-        statusText.setTextColor(0xFF374151);
-        statusText.setTextSize(15);
-        statusText.setGravity(Gravity.CENTER);
-        statusText.setPadding(0, 0, 0, dp(24));
-        root.addView(statusText, matchWrap());
+                if (WebNavigationPolicy.isExternalWebUrl(uri.getScheme())) {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                    } catch (ActivityNotFoundException ignored) {
+                        // Keep the app in place if no browser can handle the link.
+                    }
+                }
+                return true;
+            }
+        });
 
-        Button resetButton = new Button(this);
-        resetButton.setText("Reset test");
-        resetButton.setOnClickListener(view -> resetTest());
-        root.addView(resetButton, matchWrap());
-
-        setContentView(root);
-        resetTest();
+        setContentView(webView);
+        webView.loadUrl("https://" + APP_ASSET_HOST + "/");
     }
 
     @Override
-    public boolean onKeyDown(int keyCode, KeyEvent event) {
-        if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN && event.getRepeatCount() == 0) {
-            boolean completed = detector.registerPress(SystemClock.elapsedRealtime());
-            if (completed) {
-                progressText.setText("Sequence detected");
-                statusText.setText(
-                        "Four presses detected while the app was visible. "
-                                + "This is only a local test; no alert was sent."
-                );
-            } else {
-                progressText.setText(
-                        detector.getPressCount() + " / " + detector.getRequiredPresses()
-                );
-                statusText.setText("Keep the app open. The test window is three seconds.");
+    public boolean onCreateOptionsMenu(Menu menu) {
+        menu.add(Menu.NONE, MENU_VOLUME_TEST, Menu.NONE, "Volume-key test");
+        return true;
+    }
+
+    @Override
+    public boolean onOptionsItemSelected(MenuItem item) {
+        if (item.getItemId() == MENU_VOLUME_TEST) {
+            startActivity(new Intent(this, SosKeyTestActivity.class));
+            return true;
+        }
+        return super.onOptionsItemSelected(item);
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (webView != null && webView.canGoBack()) {
+            webView.goBack();
+            return;
+        }
+        super.onBackPressed();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (webView != null) {
+            webView.stopLoading();
+            webView.setWebViewClient(null);
+            webView.destroy();
+            webView = null;
+        }
+        super.onDestroy();
+    }
+
+    private boolean hasBundledWebApp() {
+        try (InputStream ignored = getAssets().open("index.html")) {
+            return true;
+        } catch (IOException exception) {
+            return false;
+        }
+    }
+
+    /**
+     * Serves the bundled Vite build from a secure local HTTPS origin and
+     * falls back to index.html for client-side React Router routes.
+     */
+    private static final class SpaAssetPathHandler
+            implements WebViewAssetLoader.PathHandler {
+        private final android.content.res.AssetManager assets;
+
+        private SpaAssetPathHandler(android.content.res.AssetManager assets) {
+            this.assets = assets;
+        }
+
+        @Override
+        public WebResourceResponse handle(String path) {
+            if (path == null || path.startsWith("/") || path.contains("\\")
+                    || path.contains("..")) {
+                return null;
+            }
+
+            String assetPath = path.isEmpty() ? "index.html" : path;
+            try {
+                return responseFor(assetPath);
+            } catch (IOException missingAsset) {
+                if (assetPath.contains(".")) {
+                    return null;
+                }
+                try {
+                    return responseFor("index.html");
+                } catch (IOException missingIndex) {
+                    return null;
+                }
             }
         }
 
-        // Preserve normal Android volume behaviour; this app does not capture
-        // or suppress the system volume control.
-        return super.onKeyDown(keyCode, event);
-    }
+        private WebResourceResponse responseFor(String assetPath) throws IOException {
+            InputStream stream = assets.open(assetPath);
+            return new WebResourceResponse(mimeType(assetPath), "UTF-8", stream);
+        }
 
-    private void resetTest() {
-        detector.reset();
-        progressText.setText("0 / 4");
-        statusText.setText("Waiting for Volume Down presses.");
-    }
-
-    private LinearLayout.LayoutParams matchWrap() {
-        return new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-        );
-    }
-
-    private int dp(int value) {
-        return Math.round(value * getResources().getDisplayMetrics().density);
+        private String mimeType(String path) {
+            String lower = path.toLowerCase(Locale.ROOT);
+            if (lower.endsWith(".html")) return "text/html";
+            if (lower.endsWith(".js") || lower.endsWith(".mjs")) return "application/javascript";
+            if (lower.endsWith(".css")) return "text/css";
+            if (lower.endsWith(".json") || lower.endsWith(".map")) return "application/json";
+            if (lower.endsWith(".svg")) return "image/svg+xml";
+            if (lower.endsWith(".png")) return "image/png";
+            if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+            if (lower.endsWith(".webp")) return "image/webp";
+            if (lower.endsWith(".ico")) return "image/x-icon";
+            if (lower.endsWith(".woff2")) return "font/woff2";
+            if (lower.endsWith(".woff")) return "font/woff";
+            if (lower.endsWith(".ttf")) return "font/ttf";
+            if (lower.endsWith(".txt")) return "text/plain";
+            return "application/octet-stream";
+        }
     }
 }

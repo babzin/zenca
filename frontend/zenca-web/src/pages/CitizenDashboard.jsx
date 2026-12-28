@@ -57,7 +57,16 @@ export default function CitizenDashboard() {
         .select('id, text, category, location, alert_status, severity, created_at')
         .eq('id', alertId)
         .single();
-      setLastAlert(alertData);
+      setLastAlert({
+        ...(alertData || {}),
+        id: alertData?.id || alertId,
+        text: alertData?.text || sosText || 'SOS',
+        category: alertData?.category || category,
+        created_at: alertData?.created_at || new Date().toISOString(),
+        latitude: selectedPosition.lat,
+        longitude: selectedPosition.lng,
+        accuracy: selectedPosition.accuracy,
+      });
       setShowShareModal(true);
       const matching = alertResult.guardianMatching || {};
       if (alertResult.duplicate) {

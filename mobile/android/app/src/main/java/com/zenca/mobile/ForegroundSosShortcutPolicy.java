@@ -8,8 +8,9 @@ public final class ForegroundSosShortcutPolicy {
             boolean enabled,
             int keyCode,
             int volumeDownKeyCode,
-            int repeatCount
+            int repeatCount,
+            boolean keyDown
     ) {
-        return enabled && keyCode == volumeDownKeyCode && repeatCount == 0;
+        return enabled && keyDown && keyCode == volumeDownKeyCode && repeatCount == 0;
     }
 }

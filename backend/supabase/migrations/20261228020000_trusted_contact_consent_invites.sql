@@ -99,16 +99,17 @@ begin
     raise exception 'This contact has already consented for this channel' using errcode = '23505';
   end if;
 
-  -- Revoke only previous pending invitations. Accepted links remain available
-  -- to the contact as a durable withdrawal path until explicitly superseded.
+  -- Revoke previous pending links and any link tied to an old phone snapshot.
+  -- Accepted links for the unchanged number remain available for withdrawal.
   update public.trusted_contact_consent_invites
   set revoked_at = now(), updated_at = now()
   where trusted_contact_id = v_contact.id
     and channel = p_channel
-    and accepted_at is null
-    and declined_at is null
-    and withdrawn_at is null
-    and revoked_at is null;
+    and revoked_at is null
+    and (
+      phone_e164_snapshot <> v_contact.phone
+      or (accepted_at is null and declined_at is null and withdrawn_at is null)
+    );
 
   v_token := encode(extensions.gen_random_bytes(32), 'hex');
   v_token_hash := encode(extensions.digest(convert_to(v_token, 'UTF8'), 'sha256'), 'hex');

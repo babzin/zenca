@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(29);
+select plan(31);
 
 select has_table('public', 'trusted_contact_consent_invites',
   'contact consent invitation table exists');
@@ -118,7 +118,8 @@ select is((public.resolve_trusted_contact_consent_invite(
   'repeating the same acceptance is idempotent');
 
 update public.trusted_contact_consent_invites
-set expires_at = now() - interval '1 day'
+set created_at = now() - interval '2 days',
+    expires_at = now() - interval '1 day'
 where token_hash = current_setting('test.phase22_sms_hash');
 
 select is((public.get_trusted_contact_consent_invite(
@@ -185,7 +186,8 @@ reset role;
 set local role service_role;
 select set_config('request.jwt.claim.role', 'service_role', true);
 update public.trusted_contact_consent_invites
-set expires_at = now() - interval '1 minute'
+set created_at = now() - interval '2 minutes',
+    expires_at = now() - interval '1 minute'
 where token_hash = current_setting('test.phase22_expired_hash');
 select is((public.get_trusted_contact_consent_invite(
   current_setting('test.phase22_expired_hash')

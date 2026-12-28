@@ -6,6 +6,12 @@ export const createTrustedContactConsentInvite = async (trustedContactId, channe
     throw new Error('A trusted contact and supported message channel are required.');
   }
 
+  const configuredAppUrl = import.meta.env.VITE_PUBLIC_APP_URL;
+  const currentOrigin = window.location.origin;
+  // Validate the public link host before creating a database invitation so a
+  // missing Android VITE_PUBLIC_APP_URL cannot leave an unusable pending token.
+  buildConsentInviteUrl('a'.repeat(64), configuredAppUrl, currentOrigin);
+
   const { data, error } = await supabase.rpc('create_trusted_contact_consent_invite', {
     p_trusted_contact_id: trustedContactId,
     p_channel: channel,
@@ -16,11 +22,7 @@ export const createTrustedContactConsentInvite = async (trustedContactId, channe
     throw new Error('The consent invitation could not be created.');
   }
 
-  const url = buildConsentInviteUrl(
-    data.token,
-    import.meta.env.VITE_PUBLIC_APP_URL,
-    window.location.origin,
-  );
+  const url = buildConsentInviteUrl(data.token, configuredAppUrl, currentOrigin);
 
   return { ...data, url };
 };

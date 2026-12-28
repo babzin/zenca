@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test:native-sos": "node --test tests/native-sos.test.js"
+    "test:native-sos": "node --test tests/native-sos.test.js",
+    "test:contact-share": "node --test tests/contact-share.test.js"
   },
   "keywords": [],
   "author": "",

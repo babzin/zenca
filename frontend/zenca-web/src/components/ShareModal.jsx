@@ -85,7 +85,7 @@ export default function ShareModal({ alert, isOpen, onClose }) {
         <section className="mb-5 rounded-lg border border-gray-200 dark:border-gray-700 p-3">
           <h4 className="font-semibold text-gray-900 dark:text-white">Trusted contacts</h4>
           <p className="mt-1 text-xs text-gray-600 dark:text-gray-400">
-            Contact-specific SMS and WhatsApp actions are enabled only when the server verifies that contact's consent for that channel and the current phone number. You will still review and send the message yourself; Zenca does not send it automatically or confirm delivery.
+            Contact-specific SMS and WhatsApp actions are enabled only when the server verifies that contact's consent for that channel and the current phone number. The contact-controlled consent invitation flow is not available yet, so contacts without an eligible consent record remain disabled. You will still review and send the message yourself; Zenca does not send it automatically or confirm delivery.
           </p>
 
           {contactsLoading && <p className="mt-3 text-sm text-gray-500">Verifying contact consent…</p>}

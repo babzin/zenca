@@ -55,6 +55,7 @@ export function buildConsentInviteUrl(token, configuredAppUrl, currentOrigin) {
   const isLocalDevelopment = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1';
   if ((parsed.protocol !== 'https:' && !(isLocalDevelopment && parsed.protocol === 'http:'))
     || parsed.username || parsed.password
+    || parsed.hostname === 'appassets.androidplatform.net'
     || parsed.pathname !== '/' || parsed.search || parsed.hash) {
     throw new Error('The public Zenca website URL must be an HTTPS origin.');
   }

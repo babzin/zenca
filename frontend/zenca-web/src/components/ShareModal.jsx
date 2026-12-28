@@ -25,6 +25,7 @@ export default function ShareModal({ alert, isOpen, onClose }) {
   const [eligibility, setEligibility] = useState({});
   const [contactsLoading, setContactsLoading] = useState(false);
   const [contactsError, setContactsError] = useState('');
+  const [pendingContactAction, setPendingContactAction] = useState(null);
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -58,19 +59,33 @@ export default function ShareModal({ alert, isOpen, onClose }) {
   const message = generateShareMessage(alert);
   const contactMessage = generateTrustedContactMessage(alert);
 
-  const openSms = (phone) => {
-    try {
-      window.location.href = createSmsComposeUrl(phone, contactMessage);
-    } catch (error) {
-      showToast.error(error.message);
+  const openContactComposer = async (contact, channel) => {
+    const phone = normalizeE164Phone(contact.phone);
+    if (!phone) {
+      showToast.error('This contact needs a valid E.164 phone number.');
+      return;
     }
-  };
 
-  const openWhatsApp = (phone) => {
+    const actionKey = `${contact.id}:${channel}`;
+    setPendingContactAction(actionKey);
     try {
-      window.location.href = createWhatsAppComposeUrl(phone, contactMessage);
+      // Recheck on the click itself so a withdrawn or changed consent is not
+      // trusted from the Share dialog's earlier snapshot.
+      const latest = await getTrustedContactChannelEligibility([contact.id]);
+      setEligibility((current) => ({ ...current, ...latest }));
+      if (latest[contact.id]?.[channel] !== true) {
+        showToast.error('This contact is not currently eligible for that messaging channel.');
+        return;
+      }
+
+      const url = channel === 'sms'
+        ? createSmsComposeUrl(phone, contactMessage)
+        : createWhatsAppComposeUrl(phone, contactMessage);
+      window.location.href = url;
     } catch (error) {
-      showToast.error(error.message);
+      showToast.error(error.message || 'Could not verify contact consent.');
+    } finally {
+      setPendingContactAction(null);
     }
   };
 
@@ -115,21 +130,21 @@ export default function ShareModal({ alert, isOpen, onClose }) {
                     <div className="flex shrink-0 gap-2">
                       <button
                         type="button"
-                        onClick={() => openSms(contact.phone)}
-                        disabled={contactsLoading || Boolean(contactsError) || !smsEligible}
+                        onClick={() => openContactComposer(contact, 'sms')}
+                        disabled={contactsLoading || Boolean(contactsError) || !smsEligible || pendingContactAction !== null}
                         className="rounded-md bg-blue-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-40"
                         aria-label={`Open SMS for ${contact.name}`}
                       >
-                        SMS
+                        {pendingContactAction === `${contact.id}:sms` ? 'Checking…' : 'SMS'}
                       </button>
                       <button
                         type="button"
-                        onClick={() => openWhatsApp(contact.phone)}
-                        disabled={contactsLoading || Boolean(contactsError) || !whatsappEligible}
+                        onClick={() => openContactComposer(contact, 'whatsapp')}
+                        disabled={contactsLoading || Boolean(contactsError) || !whatsappEligible || pendingContactAction !== null}
                         className="rounded-md bg-green-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-40"
                         aria-label={`Open WhatsApp for ${contact.name}`}
                       >
-                        WhatsApp
+                        {pendingContactAction === `${contact.id}:whatsapp` ? 'Checking…' : 'WhatsApp'}
                       </button>
                     </div>
                   </div>

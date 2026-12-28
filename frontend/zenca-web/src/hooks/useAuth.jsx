@@ -9,6 +9,7 @@ import {
   unregisterCurrentDevice,
 } from '../services/device';
 import { getExistingFcmToken, syncDeviceLocationIfGranted } from '../services/notifications';
+import { getDevicePlatform } from '../services/platform';
 
 const AuthContext = createContext();
 
@@ -21,14 +22,21 @@ export const AuthProvider = ({ children }) => {
   const [deviceRegistering, setDeviceRegistering] = useState(false);
 
   const registerDeviceWithExistingPush = async () => {
+    const platform = getDevicePlatform();
     let fcmToken = null;
-    try {
-      fcmToken = await getExistingFcmToken();
-    } catch (error) {
-      console.warn('Existing push registration could not be refreshed:', error.message);
+
+    // Android WebView uses native FCM in a later phase. Do not attempt browser
+    // service-worker push here; register the authenticated installation only.
+    if (platform === 'web') {
+      try {
+        fcmToken = await getExistingFcmToken();
+      } catch (error) {
+        console.warn('Existing push registration could not be refreshed:', error.message);
+      }
     }
-    const result = await registerCurrentDevice({ fcmToken });
-    if (fcmToken) {
+
+    const result = await registerCurrentDevice({ fcmToken, platform });
+    if (fcmToken && platform === 'web') {
       await syncDeviceLocationIfGranted().catch((error) => {
         console.warn('Device location refresh is pending:', error.message);
       });

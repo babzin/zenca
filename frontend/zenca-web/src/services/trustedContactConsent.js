@@ -1,4 +1,4 @@
-const E164_PATTERN = /^\\+[1-9][0-9]{7,14}$/;
+const E164_PATTERN = /^\+[1-9][0-9]{7,14}$/;
 
 const STATUS_LABELS = {
   not_requested: 'Not requested',

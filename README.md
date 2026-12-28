@@ -65,9 +65,9 @@ This repository represents an evolving project. Code-level integrations do not b
 
 ## Native Android (experimental)
 
-The repository includes an experimental Android shell under `mobile/android`. It packages the existing React/Vite client into a native WebView using AndroidX WebViewAssetLoader. The native shell is not yet a complete emergency client: native authentication callbacks, FCM registration, native location, background behaviour and trusted-contact delivery remain separate implementation and acceptance work.
+The repository includes an experimental Android shell under `mobile/android`. It packages the existing React/Vite client into a native WebView using AndroidX WebViewAssetLoader. The current implementation includes authenticated device registration, opt-in native FCM, one-shot foreground location sharing and an opt-in foreground Volume Down shortcut that opens a confirmation before creating an SOS alert. It is not a complete emergency client: background behaviour, reliable lock-screen triggers, SMS/WhatsApp delivery and trusted-contact delivery remain unimplemented or unverified.
 
-The foreground-only Volume Down sequence screen is a local test and does not send SOS alerts or contact anyone. Do not treat this prototype as a dependable emergency service.
+The separate **Volume-key test** screen remains local-only and does not send SOS alerts or contact anyone. The shortcut itself is foreground-only and sends nothing without explicit confirmation. Do not treat this prototype as a dependable emergency service.
 
 See:
 - [Phase 13 mobile and SOS architecture](docs/PHASE_13_NATIVE_MOBILE_SOS_ARCHITECTURE.md)

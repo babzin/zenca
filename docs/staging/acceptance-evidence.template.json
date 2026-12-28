@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "environment": "staging",
+  "run_at_utc": "",
+  "tester": "",
+  "release_candidate": {
+    "core_sha": "",
+    "web_sha": "",
+    "admin_sha": "",
+    "tracker_sha": "",
+    "android_sha": ""
+  },
+  "staging_project_ids": {
+    "supabase_ref": "",
+    "firebase_project_id": ""
+  },
+  "checks": [
+    { "id": "identity-isolation", "critical": true, "status": "blocked", "evidence_ref": "", "note": "" },
+    { "id": "server-authorization", "critical": true, "status": "blocked", "evidence_ref": "", "note": "" },
+    { "id": "alert-integrity-idempotency", "critical": true, "status": "blocked", "evidence_ref": "", "note": "" },
+    { "id": "location-permission-freshness", "critical": true, "status": "blocked", "evidence_ref": "", "note": "" },
+    { "id": "notification-auth-delivery", "critical": true, "status": "blocked", "evidence_ref": "", "note": "" },
+    { "id": "privacy-redaction-retention", "critical": true, "status": "blocked", "evidence_ref": "", "note": "" },
+    { "id": "contact-consent-and-withdrawal", "critical": true, "status": "blocked", "evidence_ref": "", "note": "" },
+    { "id": "account-deletion", "critical": true, "status": "blocked", "evidence_ref": "", "note": "" },
+    { "id": "degraded-state-and-recovery", "critical": false, "status": "blocked", "evidence_ref": "", "note": "" }
+  ],
+  "defects": [],
+  "decision": "no-go",
+  "signoff": {
+    "operations": "",
+    "security": "",
+    "privacy_legal": ""
+  }
+}

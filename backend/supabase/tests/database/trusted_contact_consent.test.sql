@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(20);
+select plan(21);
 
 select has_table('public', 'trusted_contact_channel_consents',
   'trusted contact channel consent ledger exists');
@@ -70,6 +70,12 @@ values
     '00000000-0000-4000-8000-000000000211',
     'sms', 'consented', '+2348098765432', now(),
     'provider_verified', 'v1', repeat('b', 64)
+  ),
+  (
+    '00000000-0000-4000-8000-000000000231',
+    '00000000-0000-4000-8000-000000000211',
+    'whatsapp', 'consented', '+2348098765432', now(),
+    'contact_confirmation_link', 'v2', repeat('d', 64)
   );
 
 set local role authenticated;
@@ -156,6 +162,10 @@ select is(public.is_trusted_contact_channel_eligible(
 select is(public.is_trusted_contact_channel_eligible(
   '00000000-0000-4000-8000-000000000231', 'sms'
 ), true, 'one contact consent cannot change another contact eligibility');
+
+select is(public.is_trusted_contact_channel_eligible(
+  '00000000-0000-4000-8000-000000000231', 'whatsapp'
+), false, 'consent captured under an unsupported wording version is not eligible');
 
 reset role;
 

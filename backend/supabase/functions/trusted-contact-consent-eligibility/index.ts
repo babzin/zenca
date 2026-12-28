@@ -64,17 +64,17 @@ serve(async (req: Request) => {
 
     const { data: ownedContacts, error: contactsError } = await admin
       .from('trusted_contacts')
-      .select('id')
+      .select('id, phone')
       .eq('user_id', authData.user.id)
       .in('id', contactIds);
     if (contactsError) return json(req, { error: 'Could not verify trusted-contact ownership' }, 503);
 
-    const ownedIds = new Set((ownedContacts || []).map((contact) => contact.id));
-    if (ownedIds.size !== contactIds.length || contactIds.some((id: string) => !ownedIds.has(id))) {
+    const ownedById = new Map((ownedContacts || []).map((contact) => [contact.id, contact]));
+    if (ownedById.size !== contactIds.length || contactIds.some((id: string) => !ownedById.has(id))) {
       return json(req, { error: 'One or more contacts do not belong to this account' }, 403);
     }
 
-    const eligibility: Record<string, { sms: boolean; whatsapp: boolean }> = {};
+    const eligibility: Record<string, { sms: boolean; whatsapp: boolean; phone: string }> = {};
     for (const contactId of contactIds as string[]) {
       const [sms, whatsapp] = await Promise.all([
         admin.rpc('is_trusted_contact_channel_eligible', {
@@ -93,6 +93,7 @@ serve(async (req: Request) => {
       eligibility[contactId] = {
         sms: sms.data === true,
         whatsapp: whatsapp.data === true,
+        phone: ownedById.get(contactId)?.phone || '',
       };
     }
 

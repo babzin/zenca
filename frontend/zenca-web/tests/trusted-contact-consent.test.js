@@ -70,3 +70,19 @@ test('rejects insecure or malformed public origins outside localhost development
   assert.throws(() => buildConsentInviteUrl('a'.repeat(64), 'https://zenca.example.test/path', ''), /HTTPS origin/);
   assert.throws(() => buildConsentInviteUrl('invalid', 'https://zenca.example.test', ''), /Invalid consent/);
 });
+
+test('requires re-consent when the stored wording version is no longer current', () => {
+  const contact = {
+    phone: '+2348012345678',
+    trusted_contact_channel_consents: [{
+      channel: 'sms',
+      consent_status: 'consented',
+      phone_e164_snapshot: '+2348012345678',
+      consent_version: 'v2',
+    }],
+  };
+  assert.deepEqual(getTrustedContactChannelConsent(contact, 'sms'), {
+    status: 'reconsent_required',
+    label: 'Re-consent required',
+  });
+});

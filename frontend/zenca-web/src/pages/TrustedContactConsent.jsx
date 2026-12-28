@@ -120,6 +120,7 @@ export default function TrustedContactConsent() {
                 <li>Messages are intended for emergency SOS notifications only, not marketing.</li>
                 <li>Standard carrier or data charges may apply.</li>
                 <li>Consent is voluntary. If you agree, you can withdraw later using the original invitation link.</li>
+                <li>This link does not independently verify who owns the phone number. Only agree if you recognize the request and want alerts for the number shown.</li>
                 <li>SMS and WhatsApp delivery are not active in this version of Zenca. Accepting records your preference; it does not send a message or activate a provider.</li>
               </ul>
             </div>

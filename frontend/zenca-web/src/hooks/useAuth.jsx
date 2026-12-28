@@ -455,6 +455,7 @@ export const AuthProvider = ({ children }) => {
     globalThis.__ZencaLastNativeLocation = null;
     globalThis.__ZencaNativeLocationFixUserId = null;
     globalThis.__ZencaNativeSosPending = false;
+    window.dispatchEvent(new Event('zenca-native-location-reset'));
 
     const { error } = await supabase.auth.signOut();
     if (error) throw error;

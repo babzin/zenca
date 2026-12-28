@@ -132,7 +132,7 @@ as $$
       and consent.phone_e164_snapshot = tc.phone
       and tc.phone ~ '^\+[1-9][0-9]{7,14}$'
       and consent.consent_source in ('contact_confirmation_link', 'provider_verified')
-      and consent.consent_version is not null
+      and consent.consent_version = 'v1'
       and consent.evidence_hash ~ '^[0-9a-f]{64}$'
   ), false);
 $$;

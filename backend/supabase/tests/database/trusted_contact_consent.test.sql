@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(17);
+select plan(19);
 
 select has_table('public', 'trusted_contact_channel_consents',
   'trusted contact channel consent ledger exists');
@@ -81,6 +81,34 @@ reset role;
 
 set local role service_role;
 select set_config('request.jwt.claim.role', 'service_role', true);
+
+select throws_ok(
+  $query$insert into public.trusted_contact_channel_consents (
+    trusted_contact_id, user_id, channel, consent_status
+  ) values (
+    '00000000-0000-4000-8000-000000000230',
+    '00000000-0000-4000-8000-000000000210',
+    'telegram', 'pending'
+  )$query$,
+  '23514',
+  null,
+  'unsupported message channels cannot be added to the consent ledger'
+);
+
+select throws_ok(
+  $query$insert into public.trusted_contact_channel_consents (
+    trusted_contact_id, user_id, channel, consent_status, phone_e164_snapshot,
+    consented_at, consent_source, consent_version
+  ) values (
+    '00000000-0000-4000-8000-000000000230',
+    '00000000-0000-4000-8000-000000000210',
+    'sms', 'consented', '+2348012345678', now(),
+    'contact_confirmation_link', 'v1'
+  )$query$,
+  '23514',
+  null,
+  'consent cannot be recorded without an evidence hash'
+);
 select is(public.is_trusted_contact_channel_eligible(
   '00000000-0000-4000-8000-000000000230', 'sms'
 ), false, 'pending SMS consent is never eligible for delivery');

@@ -32,8 +32,8 @@ function NativeSosBridge() {
     };
 
     window.addEventListener('zenca-native-sos-trigger', openCitizenSosPrompt);
-    if (globalThis.__ZencaNativeSosPending === true && user?.id) {
-      navigate('/citizen');
+    if (globalThis.__ZencaNativeSosPending === true) {
+      navigate(user?.id ? '/citizen' : '/login');
     }
 
     return () => {

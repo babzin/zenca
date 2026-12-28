@@ -34,4 +34,13 @@ public final class WebNavigationPolicyTest {
         assertFalse(WebNavigationPolicy.isExternalWebUrl("javascript"));
         assertFalse(WebNavigationPolicy.isExternalWebUrl("file"));
     }
+
+    @Test
+    public void onlySmsSchemesCanOpenTheNativeMessageComposer() {
+        assertTrue(WebNavigationPolicy.isSmsComposeUri("sms"));
+        assertTrue(WebNavigationPolicy.isSmsComposeUri("smsto"));
+        assertFalse(WebNavigationPolicy.isSmsComposeUri("mailto"));
+        assertFalse(WebNavigationPolicy.isSmsComposeUri("javascript"));
+        assertFalse(WebNavigationPolicy.isSmsComposeUri("file"));
+    }
 }

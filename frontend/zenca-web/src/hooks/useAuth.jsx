@@ -146,7 +146,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   useEffect(() => {
-    if (!user?.id || getDevicePlatform() !== 'android') return undefined;
+    if (!user?.id || loading || !deviceReady || getDevicePlatform() !== 'android') return undefined;
     let active = true;
 
     const disableNativePush = async () => {
@@ -199,7 +199,7 @@ export const AuthProvider = ({ children }) => {
       window.removeEventListener('zenca-native-fcm-token', handleTokenUpdate);
       window.removeEventListener('zenca-native-fcm-disabled', handlePushDisabled);
     };
-  }, [user?.id]);
+  }, [user?.id, loading, deviceReady]);
 
   const login = async (email, password) => {
     setAuthError(null);

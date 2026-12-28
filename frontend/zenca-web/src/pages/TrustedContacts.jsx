@@ -113,6 +113,7 @@ export default function TrustedContacts() {
     try {
       const invite = await createTrustedContactConsentInvite(contact.id, channel);
       setConsentInviteLinks((current) => ({ ...current, [key]: invite }));
+      await loadContacts();
       showToast.success(`Consent link created. Share it with ${contact.name} yourself; Zenca did not send a message.`);
     } catch (error) {
       showToast.error(error.message || 'Could not create the consent link.');
@@ -168,6 +169,9 @@ export default function TrustedContacts() {
         </div>
       </form>
       <div className="mt-6 space-y-2">
+        <div className="flex justify-end">
+          <button type="button" onClick={loadContacts} className="text-xs text-blue-600 hover:underline">Refresh consent status</button>
+        </div>
         {contacts.map((contact) => (
           <div key={contact.id} className="bg-white dark:bg-gray-800 p-3 rounded-lg shadow flex justify-between items-center gap-3">
             <div className="min-w-0">
@@ -209,6 +213,7 @@ export default function TrustedContacts() {
                             className="min-w-0 flex-1 rounded border border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 p-1 text-xs text-gray-600 dark:text-gray-200"
                           />
                           <button type="button" onClick={() => handleCopyConsentInvite(invite.url)} className="text-xs text-blue-600 hover:underline">Copy</button>
+                          <p className="w-full text-xs text-gray-500 dark:text-gray-400">Accept or decline by {new Date(invite.expires_at).toLocaleString()}. The original link remains usable for withdrawal after acceptance.</p>
                         </div>
                       )}
                     </div>

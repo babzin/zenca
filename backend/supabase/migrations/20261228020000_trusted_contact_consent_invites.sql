@@ -1,4 +1,4 @@
--- Phase 22: contact-controlled, single-use consent invitation links.
+-- Phase 22: contact-controlled consent invitation links.
 -- Tokens are random 256-bit bearer secrets; only SHA-256 hashes are stored.
 -- The link-holder may withdraw an accepted choice even after the initial
 -- invitation window expires. No SMS or WhatsApp provider is contacted here.

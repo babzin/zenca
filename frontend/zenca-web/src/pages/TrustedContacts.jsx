@@ -93,7 +93,7 @@ export default function TrustedContacts() {
     <div className="max-w-2xl mx-auto">
       <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Trusted Contacts</h1>
       <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">
-        These contacts are attached to your signed-in account, not just one device. You can choose one primary contact.
+        These contacts are attached to your signed-in account, not just one device. Use international phone format such as +2348012345678. Zenca only opens a prefilled SMS or WhatsApp message for you to review and send; it does not message contacts automatically. Only add people who have agreed to receive emergency messages.
       </p>
       <form onSubmit={handleSubmit} className="mt-4 bg-white dark:bg-gray-800 p-4 rounded-lg shadow space-y-3">
         <div>
@@ -102,7 +102,7 @@ export default function TrustedContacts() {
         </div>
         <div>
           <label htmlFor="trustedPhone" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Phone number *</label>
-          <input id="trustedPhone" type="tel" maxLength={32} autoComplete="tel" placeholder="Phone number" className="mt-1 w-full border border-gray-300 dark:border-gray-600 rounded-md p-2 dark:bg-gray-700 dark:text-white" value={phone} onChange={(event) => setPhone(event.target.value)} required />
+          <input id="trustedPhone" type="tel" maxLength={32} autoComplete="tel" placeholder="+2348012345678" className="mt-1 w-full border border-gray-300 dark:border-gray-600 rounded-md p-2 dark:bg-gray-700 dark:text-white" value={phone} onChange={(event) => setPhone(event.target.value)} required />
         </div>
         <div>
           <label htmlFor="trustedRelationship" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Relationship</label>

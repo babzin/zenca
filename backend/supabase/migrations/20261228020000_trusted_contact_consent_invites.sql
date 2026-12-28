@@ -14,7 +14,7 @@ create table if not exists public.trusted_contact_consent_invites (
     check (phone_e164_snapshot ~ '^\\+[1-9][0-9]{7,14}$'),
   consent_version text not null default 'v1'
     check (char_length(consent_version) between 1 and 64),
-  created_by uuid not null references auth.users(id) on delete restrict,
+  created_by uuid not null,
   expires_at timestamptz not null,
   accepted_at timestamptz,
   declined_at timestamptz,
@@ -26,6 +26,8 @@ create table if not exists public.trusted_contact_consent_invites (
   constraint trusted_contact_consent_invites_owner_fk
     foreign key (trusted_contact_id, user_id)
     references public.trusted_contacts(id, user_id) on delete cascade,
+  constraint trusted_contact_consent_invites_creator_is_owner
+    check (created_by = user_id),
   constraint trusted_contact_consent_invites_state
     check (
       not (accepted_at is not null and declined_at is not null)

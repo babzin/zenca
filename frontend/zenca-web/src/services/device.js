@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
 import { encryptedStorage } from '../utils/encryptedStorage';
+import { getDevicePlatform } from './platform';
 
 const LEGACY_STORAGE_KEY = 'device_uuid';
 const DEVICE_STORAGE_PREFIX = 'zenca:device_uuid:';
@@ -77,7 +78,7 @@ export const getDeviceUUID = async (userId = null) => {
   return deviceUuid;
 };
 
-export const registerCurrentDevice = async ({ fcmToken, lat, lng, platform = 'web' } = {}) => {
+export const registerCurrentDevice = async ({ fcmToken, lat, lng, platform = getDevicePlatform() } = {}) => {
   const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
   if (sessionError) throw sessionError;
   const session = sessionData.session;

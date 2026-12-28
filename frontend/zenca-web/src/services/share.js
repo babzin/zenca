@@ -1,16 +1,62 @@
-// src/services/share.js
-export const generateShareMessage = (alert) => {
-  const category = alert.category || 'Emergency';
-  const text = alert.text || 'I need help!';
-  const date = new Date(alert.created_at).toLocaleString();
+const getAlertCoordinates = (alert) => {
+  if (alert?.latitude === null || alert?.latitude === undefined
+    || alert?.longitude === null || alert?.longitude === undefined) return null;
+  const latitude = Number(alert.latitude);
+  const longitude = Number(alert.longitude);
+  if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90
+    || !Number.isFinite(longitude) || longitude < -180 || longitude > 180) return null;
+  return { latitude, longitude };
+};
 
-  let message = `🚨 ZENCA SOS ALERT\n`;
-  message += `Type: ${category.toUpperCase()}\n`;
-  message += `Details: ${text}\n`;
-  message += `Time: ${date}\n`;
-  message += `Location: https://www.google.com/maps/search/?api=1&query=${alert.latitude},${alert.longitude}\n\n`;
-  message += `📲 Download Zenca: https://zenca.com/download`;
-  return message;
+const getAlertTime = (alert) => {
+  const timestamp = Date.parse(alert?.created_at || '');
+  return Number.isFinite(timestamp) ? new Date(timestamp).toLocaleString() : 'Time unavailable';
+};
+
+export const normalizeE164Phone = (value) => {
+  const candidate = String(value ?? '').trim();
+  return /^\+[1-9][0-9]{7,14}$/.test(candidate) ? candidate : null;
+};
+
+export const generateTrustedContactMessage = (alert) => {
+  const category = String(alert?.category || 'Emergency').slice(0, 80);
+  const details = String(alert?.text || 'The sender requested emergency assistance.').slice(0, 500);
+  const coordinates = getAlertCoordinates(alert);
+  const locationLine = coordinates
+    ? `Location: https://www.google.com/maps/search/?api=1&query=${coordinates.latitude},${coordinates.longitude}`
+    : 'Location: unavailable. Please contact the sender for their current location.';
+  const accuracy = Number(alert?.accuracy);
+  const accuracyLine = Number.isFinite(accuracy) && accuracy >= 0 && accuracy <= 10000
+    ? `Location accuracy: approximately ${Math.round(accuracy)} metres.\n`
+    : '';
+  const reference = alert?.id ? `Alert reference: ${String(alert.id).slice(0, 64)}\n` : '';
+
+  return [
+    '🚨 ZENCA SOS ALERT',
+    `Type: ${category.toUpperCase()}`,
+    `Details: ${details}`,
+    `Time: ${getAlertTime(alert)}`,
+    locationLine,
+    accuracyLine.trim(),
+    reference.trim(),
+  ].filter(Boolean).join('\n');
+};
+
+export const createSmsComposeUrl = (phone, message) => {
+  const normalized = normalizeE164Phone(phone);
+  if (!normalized) throw new Error('This contact needs a valid E.164 phone number before messaging.');
+  return `sms:${normalized}?body=${encodeURIComponent(String(message ?? ''))}`;
+};
+
+export const createWhatsAppComposeUrl = (phone, message) => {
+  const normalized = normalizeE164Phone(phone);
+  if (!normalized) throw new Error('This contact needs a valid E.164 phone number before messaging.');
+  return `https://wa.me/${normalized.slice(1)}?text=${encodeURIComponent(String(message ?? ''))}`;
+};
+
+export const generateShareMessage = (alert) => {
+  const contactMessage = generateTrustedContactMessage(alert);
+  return `${contactMessage}\n\n📲 Download Zenca: https://zenca.com/download`;
 };
 
 export const shareViaWhatsApp = (message) => {
@@ -38,7 +84,6 @@ export const copyToClipboard = (message) => {
     navigator.clipboard.writeText(message).then(() => {
       alert('Link copied to clipboard!');
     }).catch(() => {
-      // Fallback
       const textarea = document.createElement('textarea');
       textarea.value = message;
       document.body.appendChild(textarea);
@@ -48,7 +93,6 @@ export const copyToClipboard = (message) => {
       alert('Link copied to clipboard!');
     });
   } else {
-    // Fallback
     const textarea = document.createElement('textarea');
     textarea.value = message;
     document.body.appendChild(textarea);
@@ -72,7 +116,6 @@ export const shareViaNative = async (message) => {
       }
     }
   } else {
-    // Fallback to WhatsApp if native share is not available
     shareViaWhatsApp(message);
   }
 };

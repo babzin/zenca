@@ -8,6 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "test:native-sos": "node --test tests/native-sos.test.js",
+    "test:contact-share": "node --test tests/contact-share.test.js",
     "test:trusted-contact-consent": "node --test tests/trusted-contact-consent.test.js"
   },
   "keywords": [],

@@ -200,6 +200,10 @@ export const AuthProvider = ({ children }) => {
       }
       if (!fixUserId) globalThis.__ZencaNativeLocationFixUserId = user.id;
 
+      // Without an active native FCM registration the latest fix remains local
+      // for an SOS request; there is no notification-device row to update.
+      if (!getNativeFcmToken()) return;
+
       const capturedAtMs = Date.parse(fix.capturedAt);
       const now = Date.now();
       if (!Number.isFinite(capturedAtMs)
@@ -266,9 +270,10 @@ export const AuthProvider = ({ children }) => {
       clearNativeLocation();
     };
 
-    const handleTokenUpdate = () => {
+    const handleTokenUpdate = async () => {
       localStorage.removeItem(NATIVE_PUSH_DISABLE_PENDING_KEY);
-      syncNativeToken();
+      await syncNativeToken();
+      syncNativeLocation();
     };
     const handlePushDisabled = () => {
       globalThis.__ZencaNativeFcmToken = null;

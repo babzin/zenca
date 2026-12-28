@@ -1,21 +1,12 @@
 // Platform-admin operations for guardian invitations, reviews and revocation.
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.112.2';
+import { corsHeadersFor } from '../_shared/cors.ts';
 
-const corsHeaders = {
-  ...(Deno.env.get('ADMIN_APP_ORIGIN') || Deno.env.get('APP_ORIGIN')
-    ? { 'Access-Control-Allow-Origin': Deno.env.get('ADMIN_APP_ORIGIN') ?? Deno.env.get('APP_ORIGIN')! }
-    : {}),
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Vary': 'Origin',
-  'Cache-Control': 'no-store',
-};
-
-function json(body: Record<string, unknown>, status = 200) {
+function json(req: Request, body: Record<string, unknown>, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { ...corsHeaders, 'Content-Type': 'application/json; charset=utf-8' },
+    headers: { ...corsHeadersFor(req, { additionalOriginEnvNames: ['ADMIN_APP_ORIGIN'] }), 'Content-Type': 'application/json; charset=utf-8' },
   });
 }
 
@@ -44,23 +35,23 @@ function rpcError(error: { code?: string }) {
 }
 
 serve(async (req: Request) => {
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
-  if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeadersFor(req, { additionalOriginEnvNames: ['ADMIN_APP_ORIGIN'] }) });
+  if (req.method !== 'POST') return json(req, { error: 'Method not allowed' }, 405);
 
   const authorization = req.headers.get('Authorization');
-  if (!authorization?.startsWith('Bearer ')) return json({ error: 'Authentication required' }, 401);
+  if (!authorization?.startsWith('Bearer ')) return json(req, { error: 'Authentication required' }, 401);
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? Deno.env.get('URL');
   const anonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? Deno.env.get('ANON_KEY');
   const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SERVICE_ROLE_KEY');
   if (!supabaseUrl || !anonKey || !serviceRoleKey) {
     console.error('Guardian admin environment is incomplete');
-    return json({ error: 'Administrator services are temporarily unavailable' }, 503);
+    return json(req, { error: 'Administrator services are temporarily unavailable' }, 503);
   }
 
   try {
     const rawBody = await req.text();
-    if (rawBody.length > 8192) return json({ error: 'Request too large' }, 413);
+    if (rawBody.length > 8192) return json(req, { error: 'Request too large' }, 413);
     const body = JSON.parse(rawBody);
 
     const authClient = createClient(supabaseUrl, anonKey, {
@@ -69,7 +60,7 @@ serve(async (req: Request) => {
     });
     const { data: authData, error: authError } = await authClient.auth.getUser();
     if (authError || !authData.user || authData.user.is_anonymous === true || !authData.user.email_confirmed_at) {
-      return json({ error: 'A permanent administrator account with a verified email is required' }, 401);
+      return json(req, { error: 'A permanent administrator account with a verified email is required' }, 401);
     }
 
     const admin = createClient(supabaseUrl, serviceRoleKey, {
@@ -83,10 +74,10 @@ serve(async (req: Request) => {
 
     if (staffError) {
       console.error('Guardian admin role lookup failed:', staffError.code);
-      return json({ error: 'Could not verify administrator permissions' }, 500);
+      return json(req, { error: 'Could not verify administrator permissions' }, 500);
     }
     if (staff?.role !== 'platform_admin' || staff.is_active !== true) {
-      return json({ error: 'Platform administrator access is required' }, 403);
+      return json(req, { error: 'Platform administrator access is required' }, 403);
     }
 
     const action = body?.action;
@@ -97,9 +88,9 @@ serve(async (req: Request) => {
       p_limit: isInviteCreation ? 10 : 120,
       p_window_seconds: isInviteCreation ? 86400 : 60,
     });
-    if (rateLimitError) return json({ error: 'Administrator services are temporarily unavailable' }, 503);
+    if (rateLimitError) return json(req, { error: 'Administrator services are temporarily unavailable' }, 503);
     if (rateLimit?.allowed !== true) {
-      return json({ error: 'Too many administrator requests. Try again later.', retry_after: rateLimit.retry_after }, 429);
+      return json(req, { error: 'Too many administrator requests. Try again later.', retry_after: rateLimit.retry_after }, 429);
     }
 
     if (action === 'list_guardians') {
@@ -108,8 +99,8 @@ serve(async (req: Request) => {
         .select('id, user_id, full_name, phone, email, certification, reputation_score, is_verified, is_available, created_at, revoked_at, revocation_reason')
         .order('created_at', { ascending: false })
         .limit(500);
-      if (error) return json({ error: 'Could not load guardian records' }, 500);
-      return json({ success: true, guardians: data ?? [] });
+      if (error) return json(req, { error: 'Could not load guardian records' }, 500);
+      return json(req, { success: true, guardians: data ?? [] });
     }
 
     if (action === 'list_applications') {
@@ -118,8 +109,8 @@ serve(async (req: Request) => {
         .select('id, user_id, full_name, phone, email, certification, certification_id, insurance_provider, insurance_policy, ref1_name, ref1_phone, ref2_name, ref2_phone, status, reviewer_user_id, reviewed_at, review_notes, created_at')
         .order('created_at', { ascending: false })
         .limit(500);
-      if (error) return json({ error: 'Could not load guardian applications' }, 500);
-      return json({ success: true, applications: data ?? [] });
+      if (error) return json(req, { error: 'Could not load guardian applications' }, 500);
+      return json(req, { success: true, applications: data ?? [] });
     }
 
     if (action === 'list_invites') {
@@ -128,13 +119,13 @@ serve(async (req: Request) => {
         .select('id, token_prefix, email, created_by, eligibility_verified_by, eligibility_verified_at, eligibility_verification_method, eligibility_verification_reference, used_by, application_id, expires_at, used_at, revoked_at, created_at')
         .order('created_at', { ascending: false })
         .limit(500);
-      if (error) return json({ error: 'Could not load guardian invitations' }, 500);
-      return json({ success: true, invites: data ?? [] });
+      if (error) return json(req, { error: 'Could not load guardian invitations' }, 500);
+      return json(req, { success: true, invites: data ?? [] });
     }
 
     if (action === 'create_invites') {
       if (body.eligibility_confirmed !== true) {
-        return json({ error: 'Confirm that the applicant meets the required adult and guardian eligibility criteria before issuing an invitation.' }, 400);
+        return json(req, { error: 'Confirm that the applicant meets the required adult and guardian eligibility criteria before issuing an invitation.' }, 400);
       }
       const verificationMethod = body.eligibility_verification_method;
       const verificationReference = typeof body.eligibility_verification_reference === 'string'
@@ -142,12 +133,12 @@ serve(async (req: Request) => {
         : '';
       if (!['approved_provider', 'in_person_review'].includes(verificationMethod)
         || verificationReference.length < 6 || verificationReference.length > 128) {
-        return json({ error: 'A valid approved verification method and reference are required.' }, 400);
+        return json(req, { error: 'A valid approved verification method and reference are required.' }, 400);
       }
       const count = Number(body.count ?? 1);
       const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
       if (count !== 1 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
-        return json({ error: 'Generate one invitation for one verified applicant email at a time' }, 400);
+        return json(req, { error: 'Generate one invitation for one verified applicant email at a time' }, 400);
       }
 
       const issued: string[] = [];
@@ -178,7 +169,7 @@ serve(async (req: Request) => {
         .select('id, token_prefix, email, eligibility_verified_at, eligibility_verification_method, expires_at');
       if (error) {
         console.error('Guardian invitation creation failed:', error.code);
-        return json({ error: 'Could not create invitations' }, 500);
+        return json(req, { error: 'Could not create invitations' }, 500);
       }
 
       const { error: auditError } = await admin.from('audit_logs').insert({
@@ -190,14 +181,14 @@ serve(async (req: Request) => {
       });
       if (auditError) console.error('Invitation audit event could not be recorded:', auditError.code);
 
-      return json({
+      return json(req, {
         success: true,
         invites: (data ?? []).map((row) => ({ ...row, token: tokenByPrefix.get(row.token_prefix) })),
       });
     }
 
     if (action === 'revoke_invite') {
-      if (!validUuid(body.invite_id)) return json({ error: 'Invalid invitation identifier' }, 400);
+      if (!validUuid(body.invite_id)) return json(req, { error: 'Invalid invitation identifier' }, 400);
       const { data, error } = await admin
         .from('guardian_invites')
         .update({ revoked_at: new Date().toISOString() })
@@ -206,8 +197,8 @@ serve(async (req: Request) => {
         .is('revoked_at', null)
         .select('id')
         .maybeSingle();
-      if (error) return json({ error: 'Could not revoke invitation' }, 500);
-      if (!data) return json({ error: 'Invitation was already used, expired or revoked' }, 409);
+      if (error) return json(req, { error: 'Could not revoke invitation' }, 500);
+      if (!data) return json(req, { error: 'Invitation was already used, expired or revoked' }, 409);
 
       const { error: auditError } = await admin.from('audit_logs').insert({
         actor_user_id: authData.user.id,
@@ -216,15 +207,15 @@ serve(async (req: Request) => {
         entity_id: data.id,
       });
       if (auditError) console.error('Invitation revocation audit could not be recorded:', auditError.code);
-      return json({ success: true, invite_id: data.id });
+      return json(req, { success: true, invite_id: data.id });
     }
 
     if (action === 'review_application') {
       if (!validUuid(body.application_id) || !['approved', 'rejected'].includes(body.decision)) {
-        return json({ error: 'Invalid application review request' }, 400);
+        return json(req, { error: 'Invalid application review request' }, 400);
       }
       if (body.review_notes != null && (typeof body.review_notes !== 'string' || body.review_notes.length > 2000)) {
-        return json({ error: 'Review notes are too long or invalid' }, 400);
+        return json(req, { error: 'Review notes are too long or invalid' }, 400);
       }
       const { data, error } = await admin.rpc('review_guardian_application', {
         p_application_id: body.application_id,
@@ -235,15 +226,15 @@ serve(async (req: Request) => {
       if (error) {
         const mapped = rpcError(error);
         console.error('Guardian application review failed:', error.code);
-        return json({ error: mapped.message }, mapped.status);
+        return json(req, { error: mapped.message }, mapped.status);
       }
-      return json(data);
+      return json(req, data);
     }
 
     if (action === 'revoke_guardian') {
-      if (!validUuid(body.guardian_id)) return json({ error: 'Invalid guardian identifier' }, 400);
+      if (!validUuid(body.guardian_id)) return json(req, { error: 'Invalid guardian identifier' }, 400);
       if (body.reason != null && (typeof body.reason !== 'string' || body.reason.length > 2000)) {
-        return json({ error: 'Revocation reason is too long or invalid' }, 400);
+        return json(req, { error: 'Revocation reason is too long or invalid' }, 400);
       }
       const { data, error } = await admin.rpc('revoke_guardian_profile', {
         p_guardian_id: body.guardian_id,
@@ -253,9 +244,9 @@ serve(async (req: Request) => {
       if (error) {
         const mapped = rpcError(error);
         console.error('Guardian revocation failed:', error.code);
-        return json({ error: mapped.message }, mapped.status);
+        return json(req, { error: mapped.message }, mapped.status);
       }
-      return json(data);
+      return json(req, data);
     }
 
     if (action === 'dashboard_summary') {
@@ -270,9 +261,9 @@ serve(async (req: Request) => {
       ]);
       if (checks.some((result) => result.error)) {
         console.error('Admin summary query failed:', checks.find((result) => result.error)?.error?.code);
-        return json({ error: 'Could not load dashboard summary' }, 500);
+        return json(req, { error: 'Could not load dashboard summary' }, 500);
       }
-      return json({
+      return json(req, {
         success: true,
         summary: {
           pending_applications: checks[0].count ?? 0,
@@ -293,8 +284,8 @@ serve(async (req: Request) => {
         .eq('deleted', false)
         .order('created_at', { ascending: false })
         .limit(200);
-      if (error) return json({ error: 'Could not load alert records' }, 500);
-      return json({ success: true, alerts: data ?? [] });
+      if (error) return json(req, { error: 'Could not load alert records' }, 500);
+      return json(req, { success: true, alerts: data ?? [] });
     }
 
     if (action === 'list_devices') {
@@ -303,8 +294,8 @@ serve(async (req: Request) => {
         .select('device_uuid, user_id, label, platform, created_at, last_seen_at, revoked_at')
         .order('last_seen_at', { ascending: false })
         .limit(200);
-      if (error) return json({ error: 'Could not load device records' }, 500);
-      return json({ success: true, devices: data ?? [] });
+      if (error) return json(req, { error: 'Could not load device records' }, 500);
+      return json(req, { success: true, devices: data ?? [] });
     }
 
     if (action === 'list_notification_deliveries') {
@@ -313,8 +304,8 @@ serve(async (req: Request) => {
         .select('id, alert_id, recipient_user_id, event_type, status, attempt_count, last_error_code, created_at, updated_at, sent_at, next_attempt_at')
         .order('created_at', { ascending: false })
         .limit(200);
-      if (error) return json({ error: 'Could not load notification delivery records' }, 500);
-      return json({ success: true, deliveries: data ?? [] });
+      if (error) return json(req, { error: 'Could not load notification delivery records' }, 500);
+      return json(req, { success: true, deliveries: data ?? [] });
     }
 
     if (action === 'list_audit_logs') {
@@ -323,8 +314,8 @@ serve(async (req: Request) => {
         .select('id, actor_user_id, action, entity_type, entity_id, created_at')
         .order('created_at', { ascending: false })
         .limit(200);
-      if (error) return json({ error: 'Could not load audit records' }, 500);
-      return json({ success: true, audit_logs: data ?? [] });
+      if (error) return json(req, { error: 'Could not load audit records' }, 500);
+      return json(req, { success: true, audit_logs: data ?? [] });
     }
 
     if (action === 'list_error_logs') {
@@ -333,8 +324,8 @@ serve(async (req: Request) => {
         .select('id, service, error_message, alert_id, device_uuid, created_at')
         .order('created_at', { ascending: false })
         .limit(200);
-      if (error) return json({ error: 'Could not load error records' }, 500);
-      return json({ success: true, error_logs: data ?? [] });
+      if (error) return json(req, { error: 'Could not load error records' }, 500);
+      return json(req, { success: true, error_logs: data ?? [] });
     }
 
     if (action === 'analytics') {
@@ -344,7 +335,7 @@ serve(async (req: Request) => {
       ]);
       if (alertResult.error || assignmentResult.error) {
         console.error('Admin analytics query failed:', alertResult.error?.code ?? assignmentResult.error?.code);
-        return json({ error: 'Could not load analytics' }, 500);
+        return json(req, { error: 'Could not load analytics' }, 500);
       }
       const categoryCounts: Record<string, number> = {};
       const alertStatusCounts: Record<string, number> = {};
@@ -364,7 +355,7 @@ serve(async (req: Request) => {
       const averageAcceptanceMs = responseTimes.length
         ? Math.round(responseTimes.reduce((sum, value) => sum + value, 0) / responseTimes.length)
         : null;
-      return json({
+      return json(req, {
         success: true,
         sample_limit: 1000,
         alert_total_in_sample: alertResult.data?.length ?? 0,
@@ -376,9 +367,9 @@ serve(async (req: Request) => {
       });
     }
 
-    return json({ error: 'Unknown administrator action' }, 400);
+    return json(req, { error: 'Unknown administrator action' }, 400);
   } catch (error) {
     console.error('Guardian admin request failed:', error instanceof Error ? error.message : 'unknown');
-    return json({ error: 'Invalid administrator request' }, 400);
+    return json(req, { error: 'Invalid administrator request' }, 400);
   }
 });

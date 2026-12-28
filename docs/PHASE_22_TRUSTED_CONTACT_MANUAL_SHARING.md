@@ -29,7 +29,7 @@
 - No automatic SMS or WhatsApp send.
 - No SMS provider or WhatsApp Business Platform adapter.
 - No provider credentials, billing or delivery callbacks.
-- No phone ownership verification beyond the existing contact-consent evidence model.
+- This phase does not independently verify phone ownership or create consent evidence; it trusts the existing ledger's recorded source, evidence hash and exact phone snapshot. The contact-controlled invitation/verification flow remains deferred.
 - No test message to real contacts.
 
 ## Validation

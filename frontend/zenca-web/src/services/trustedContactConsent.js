@@ -35,7 +35,9 @@ export function getTrustedContactChannelConsent(contact, channel) {
 }
 
 export function buildConsentInviteUrl(token, configuredAppUrl, currentOrigin) {
-  if (!isConsentToken(token)) throw new Error('Invalid consent invitation token');
+  if (typeof token !== 'string' || !/^[0-9a-f]{64}$/i.test(token)) {
+    throw new Error('Invalid consent invitation token');
+  }
 
   const configured = typeof configuredAppUrl === 'string' ? configuredAppUrl.trim() : '';
   const fallback = typeof currentOrigin === 'string'

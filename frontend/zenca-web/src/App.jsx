@@ -1,5 +1,5 @@
 import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { AuthProvider } from './hooks/useAuth';
 import { RoleProvider } from './hooks/useRole';
 import Layout from './components/Layout';
@@ -20,6 +20,29 @@ import { useEffect } from 'react';
 import { useAuth } from './hooks/useAuth';
 import { isPushEnabledOnThisDevice, subscribeToForegroundNotifications, syncDeviceLocationIfGranted } from './services/notifications';
 import { showToast } from './utils/toast';
+
+function NativeSosBridge() {
+  const navigate = useNavigate();
+  const { user } = useAuth();
+
+  useEffect(() => {
+    const openCitizenSosPrompt = () => {
+      globalThis.__ZencaNativeSosPending = true;
+      navigate(user?.id ? '/citizen' : '/login');
+    };
+
+    window.addEventListener('zenca-native-sos-trigger', openCitizenSosPrompt);
+    if (globalThis.__ZencaNativeSosPending === true && user?.id) {
+      navigate('/citizen');
+    }
+
+    return () => {
+      window.removeEventListener('zenca-native-sos-trigger', openCitizenSosPrompt);
+    };
+  }, [navigate, user?.id]);
+
+  return null;
+}
 
 function NotificationListener() {
   const { user } = useAuth();
@@ -64,6 +87,7 @@ export default function App() {
     <AuthProvider>
       <RoleProvider>
         <BrowserRouter>
+          <NativeSosBridge />
           <NotificationListener />
           <Routes>
             <Route path="/login" element={<Login />} />

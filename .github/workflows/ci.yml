@@ -52,6 +52,9 @@ jobs:
       - name: Test native client platform detection
         run: node --test tests/platform.test.js
 
+      - name: Test native SOS request validation
+        run: npm run test:native-sos
+
   database-migration-tests:
     runs-on: ubuntu-latest
     steps:

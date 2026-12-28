@@ -24,6 +24,7 @@ export default function ShareModal({ alert, isOpen, onClose }) {
   useEffect(() => {
     if (!isOpen) return undefined;
     let active = true;
+    setContacts([]);
     setContactsLoading(true);
     setContactsError('');
     getTrustedContacts()

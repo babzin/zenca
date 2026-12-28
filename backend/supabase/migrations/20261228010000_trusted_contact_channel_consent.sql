@@ -38,7 +38,7 @@ create table if not exists public.trusted_contact_channel_consents (
   constraint trusted_contact_channel_consents_phone_e164
     check (
       phone_e164_snapshot is null
-      or phone_e164_snapshot ~ '^\\+[1-9][0-9]{7,14}$'
+      or phone_e164_snapshot ~ '^\+[1-9][0-9]{7,14}$'
     ),
   constraint trusted_contact_channel_consents_version_length
     check (consent_version is null or char_length(consent_version) between 1 and 64),
@@ -130,7 +130,7 @@ as $$
       and consent.consented_at is not null
       and consent.revoked_at is null
       and consent.phone_e164_snapshot = tc.phone
-      and tc.phone ~ '^\\+[1-9][0-9]{7,14}$'
+      and tc.phone ~ '^\+[1-9][0-9]{7,14}$'
       and consent.consent_source in ('contact_confirmation_link', 'provider_verified')
       and consent.consent_version is not null
       and consent.evidence_hash ~ '^[0-9a-f]{64}$'

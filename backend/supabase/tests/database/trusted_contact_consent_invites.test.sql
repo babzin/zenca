@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(33);
+select plan(35);
 
 select has_table('public', 'trusted_contact_consent_invites',
   'contact consent invitation table exists');
@@ -211,6 +211,35 @@ select throws_ok(
   null,
   'an expired pending invitation cannot be accepted'
 );
+
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000310', true);
+select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config(
+  'test.phase22_replacement_token',
+  public.create_trusted_contact_consent_invite(
+    '00000000-0000-4000-8000-000000000330', 'sms'
+  )->>'token',
+  true
+);
+select set_config(
+  'test.phase22_replacement_hash',
+  encode(extensions.digest(convert_to(current_setting('test.phase22_replacement_token'), 'UTF8'), 'sha256'), 'hex'),
+  true
+);
+
+reset role;
+set local role service_role;
+select set_config('request.jwt.claim.role', 'service_role', true);
+select is((public.get_trusted_contact_consent_invite(
+  current_setting('test.phase22_expired_hash')
+)->>'status'), 'invalidated',
+  'creating a replacement invitation revokes the previous pending link');
+select is((public.get_trusted_contact_consent_invite(
+  current_setting('test.phase22_replacement_hash')
+)->>'status'), 'pending',
+  'replacement invitation remains active');
 
 reset role;
 set local role authenticated;

@@ -1,18 +1,11 @@
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.112.2';
+import { corsHeadersFor } from '../_shared/cors.ts';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': Deno.env.get('APP_ORIGIN') ?? '',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Vary': 'Origin',
-  'Cache-Control': 'no-store',
-};
-
-function json(body: Record<string, unknown>, status = 200) {
+function json(req: Request, body: Record<string, unknown>, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { ...corsHeaders, 'Content-Type': 'application/json; charset=utf-8' },
+    headers: { ...corsHeadersFor(req), 'Content-Type': 'application/json; charset=utf-8' },
   });
 }
 
@@ -22,27 +15,27 @@ function validUuid(value: unknown): value is string {
 }
 
 serve(async (req: Request) => {
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
-  if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeadersFor(req) });
+  if (req.method !== 'POST') return json(req, { error: 'Method not allowed' }, 405);
 
   const authorization = req.headers.get('Authorization');
-  if (!authorization?.startsWith('Bearer ')) return json({ error: 'Authentication required' }, 401);
+  if (!authorization?.startsWith('Bearer ')) return json(req, { error: 'Authentication required' }, 401);
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? Deno.env.get('URL');
   const anonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? Deno.env.get('ANON_KEY');
   const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SERVICE_ROLE_KEY');
   if (!supabaseUrl || !anonKey || !serviceRoleKey) {
     console.error('Device token management environment is incomplete');
-    return json({ error: 'Device settings are temporarily unavailable' }, 503);
+    return json(req, { error: 'Device settings are temporarily unavailable' }, 503);
   }
 
   try {
     const rawBody = await req.text();
-    if (rawBody.length > 2048) return json({ error: 'Request too large' }, 413);
+    if (rawBody.length > 2048) return json(req, { error: 'Request too large' }, 413);
     const body = JSON.parse(rawBody);
-    if (!validUuid(body?.device_uuid)) return json({ error: 'Invalid device identifier' }, 400);
+    if (!validUuid(body?.device_uuid)) return json(req, { error: 'Invalid device identifier' }, 400);
     if (!['disable_push', 'revoke_device'].includes(body?.action)) {
-      return json({ error: 'Invalid device action' }, 400);
+      return json(req, { error: 'Invalid device action' }, 400);
     }
 
     const authClient = createClient(supabaseUrl, anonKey, {
@@ -50,7 +43,7 @@ serve(async (req: Request) => {
       global: { headers: { Authorization: authorization } },
     });
     const { data: authData, error: authError } = await authClient.auth.getUser();
-    if (authError || !authData.user) return json({ error: 'Invalid or expired session' }, 401);
+    if (authError || !authData.user) return json(req, { error: 'Invalid or expired session' }, 401);
 
     const admin = createClient(supabaseUrl, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
@@ -63,9 +56,9 @@ serve(async (req: Request) => {
       .maybeSingle();
     if (deviceError) {
       console.error('Device ownership lookup failed:', deviceError.code);
-      return json({ error: 'Could not verify device ownership' }, 500);
+      return json(req, { error: 'Could not verify device ownership' }, 500);
     }
-    if (!device) return json({ success: true, action: 'not_registered' });
+    if (!device) return json(req, { success: true, action: 'not_registered' });
 
     const { data, error } = await admin.rpc('set_device_token_state', {
       p_user_id: authData.user.id,
@@ -75,12 +68,12 @@ serve(async (req: Request) => {
     if (error) {
       const status = error.code === '42501' ? 403 : error.code === '22023' ? 400 : 500;
       console.error('Device token state update rejected:', error.code);
-      return json({ error: status === 403 ? 'This device is not registered to your account' : 'Could not update device notification settings' }, status);
+      return json(req, { error: status === 403 ? 'This device is not registered to your account' : 'Could not update device notification settings' }, status);
     }
 
-    return json({ success: true, action: data?.action });
+    return json(req, { success: true, action: data?.action });
   } catch (error) {
     console.error('Device token state request failed:', error instanceof Error ? error.message : 'unknown');
-    return json({ error: 'Invalid device action request' }, 400);
+    return json(req, { error: 'Invalid device action request' }, 400);
   }
 });

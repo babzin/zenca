@@ -2,34 +2,12 @@
 // the browser never directly queries private alert or guardian location tables.
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.112.2';
-
-function corsHeadersFor(req: Request) {
-  const origin = req.headers.get('Origin');
-  const configuredOrigins = [
-    Deno.env.get('APP_ORIGIN') ?? '',
-    ...(Deno.env.get('TRACKER_ALLOWED_ORIGINS') ?? '').split(','),
-  ].map((value) => value.trim()).filter(Boolean).map((value) => {
-    if (value === '*') return value;
-    try {
-      return new URL(value).origin;
-    } catch {
-      return value;
-    }
-  });
-  const originAllowed = !origin || configuredOrigins.includes(origin);
-  return {
-    ...(origin && originAllowed ? { 'Access-Control-Allow-Origin': origin } : {}),
-    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-    'Access-Control-Allow-Methods': 'POST, OPTIONS',
-    'Vary': 'Origin',
-    'Cache-Control': 'no-store',
-  };
-}
+import { corsHeadersFor } from '../_shared/cors.ts';
 
 function response(req: Request, body: Record<string, unknown>, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { ...corsHeadersFor(req), 'Content-Type': 'application/json; charset=utf-8' },
+    headers: { ...corsHeadersFor(req, { additionalOriginEnvNames: ['TRACKER_ALLOWED_ORIGINS'] }), 'Content-Type': 'application/json; charset=utf-8' },
   });
 }
 
@@ -39,7 +17,7 @@ function validUuid(value: unknown): value is string {
 }
 
 serve(async (req: Request) => {
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeadersFor(req) });
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeadersFor(req, { additionalOriginEnvNames: ['TRACKER_ALLOWED_ORIGINS'] }) });
   if (req.method !== 'POST') return response(req,{ error: 'Method not allowed' }, 405);
 
   const authorization = req.headers.get('Authorization');

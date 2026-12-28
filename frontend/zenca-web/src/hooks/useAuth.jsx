@@ -7,15 +7,25 @@ import {
   removeDeviceUUIDForUser,
   setDeviceUUIDForUser,
   unregisterCurrentDevice,
+  updateCurrentDeviceLocation,
+  clearCurrentDeviceLocation,
 } from '../services/device';
 import { getExistingFcmToken, syncDeviceLocationIfGranted } from '../services/notifications';
 import { getDevicePlatform, getNativeFcmToken, isNativeFcmDisabled } from '../services/platform';
 
 const AuthContext = createContext();
 const NATIVE_PUSH_DISABLE_PENDING_KEY = 'zenca:native-push-disable-pending';
+const NATIVE_LOCATION_CLEAR_PENDING_KEY = 'zenca:native-location-clear-pending';
 let lastRegisteredNativeToken = null;
 let nativeRegistrationPromise = null;
 let nativePushDisableInFlight = false;
+let nativeLocationOperationQueue = Promise.resolve();
+
+const queueNativeLocationOperation = (operation) => {
+  const next = nativeLocationOperationQueue.then(operation, operation);
+  nativeLocationOperationQueue = next.catch(() => {});
+  return next;
+};
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
@@ -178,6 +188,63 @@ export const AuthProvider = ({ children }) => {
       }
     };
 
+    const syncNativeLocation = async () => {
+      const fix = globalThis.__ZencaNativeLocationFix;
+      if (!fix || !Number.isFinite(fix.latitude) || !Number.isFinite(fix.longitude)) return;
+
+      const capturedAtMs = Date.parse(fix.capturedAt);
+      const now = Date.now();
+      if (!Number.isFinite(capturedAtMs)
+        || capturedAtMs < now - 15 * 60 * 1000
+        || capturedAtMs > now + 5 * 60 * 1000) {
+        setDeviceError(new Error('The location fix is stale. Request a fresh location and try again.'));
+        return;
+      }
+
+      try {
+        await queueNativeLocationOperation(async () => {
+          if (globalThis.__ZencaNativeLocationFix !== fix) return;
+          await updateCurrentDeviceLocation(fix.latitude, fix.longitude, {
+            accuracyM: fix.accuracyM,
+            capturedAt: fix.capturedAt,
+          });
+          if (globalThis.__ZencaNativeLocationFix === fix) {
+            globalThis.__ZencaNativeLocationFix = null;
+          }
+          setDeviceError(null);
+        });
+      } catch (error) {
+        setDeviceError(error);
+        console.warn('Native foreground location update needs retry:', error);
+      }
+    };
+
+    const clearNativeLocation = async () => {
+      localStorage.setItem(NATIVE_LOCATION_CLEAR_PENDING_KEY, 'true');
+      try {
+        await queueNativeLocationOperation(async () => {
+          await clearCurrentDeviceLocation();
+          globalThis.__ZencaNativeLocationClearPending = false;
+          localStorage.removeItem(NATIVE_LOCATION_CLEAR_PENDING_KEY);
+          setDeviceError(null);
+        });
+      } catch (error) {
+        setDeviceError(error);
+        console.warn('Native location clear needs retry:', error);
+      }
+    };
+
+    const handleNativeLocation = () => {
+      globalThis.__ZencaNativeLocationClearPending = false;
+      localStorage.removeItem(NATIVE_LOCATION_CLEAR_PENDING_KEY);
+      syncNativeLocation();
+    };
+    const handleNativeLocationClear = () => {
+      globalThis.__ZencaNativeLocationFix = null;
+      globalThis.__ZencaNativeLocationClearPending = true;
+      clearNativeLocation();
+    };
+
     const handleTokenUpdate = () => {
       localStorage.removeItem(NATIVE_PUSH_DISABLE_PENDING_KEY);
       syncNativeToken();
@@ -190,6 +257,8 @@ export const AuthProvider = ({ children }) => {
 
     window.addEventListener('zenca-native-fcm-token', handleTokenUpdate);
     window.addEventListener('zenca-native-fcm-disabled', handlePushDisabled);
+    window.addEventListener('zenca-native-location', handleNativeLocation);
+    window.addEventListener('zenca-native-location-clear', handleNativeLocationClear);
 
     if (isNativeFcmDisabled() || localStorage.getItem(NATIVE_PUSH_DISABLE_PENDING_KEY) === 'true') {
       disableNativePush();
@@ -197,10 +266,19 @@ export const AuthProvider = ({ children }) => {
       syncNativeToken();
     }
 
+    if (globalThis.__ZencaNativeLocationClearPending === true
+      || localStorage.getItem(NATIVE_LOCATION_CLEAR_PENDING_KEY) === 'true') {
+      clearNativeLocation();
+    } else {
+      syncNativeLocation();
+    }
+
     return () => {
       active = false;
       window.removeEventListener('zenca-native-fcm-token', handleTokenUpdate);
       window.removeEventListener('zenca-native-fcm-disabled', handlePushDisabled);
+      window.removeEventListener('zenca-native-location', handleNativeLocation);
+      window.removeEventListener('zenca-native-location-clear', handleNativeLocationClear);
     };
   }, [user?.id, loading, deviceReady]);
 

@@ -288,6 +288,9 @@ export default function CitizenDashboard() {
             aria-modal="true"
             aria-labelledby="native-sos-title"
             aria-describedby="native-sos-description"
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && !sending) cancelNativeSosPrompt();
+            }}
           >
             <h2 id="native-sos-title" className="text-xl font-bold text-gray-900 dark:text-white">
               Confirm emergency SOS
@@ -311,6 +314,7 @@ export default function CitizenDashboard() {
               <button
                 type="button"
                 onClick={cancelNativeSosPrompt}
+                autoFocus
                 disabled={sending}
                 className="flex-1 rounded-md bg-gray-200 px-4 py-3 font-semibold text-gray-900 disabled:opacity-50 dark:bg-gray-700 dark:text-white"
               >

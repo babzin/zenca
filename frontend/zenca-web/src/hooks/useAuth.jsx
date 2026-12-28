@@ -197,7 +197,7 @@ export const AuthProvider = ({ children }) => {
       if (!Number.isFinite(capturedAtMs)
         || capturedAtMs < now - 15 * 60 * 1000
         || capturedAtMs > now + 5 * 60 * 1000) {
-        setDeviceError(new Error('The location fix is stale. Request a fresh location and try again.'));
+        if (active) setDeviceError(new Error('The location fix is stale. Request a fresh location and try again.'));
         return;
       }
 
@@ -211,10 +211,10 @@ export const AuthProvider = ({ children }) => {
           if (globalThis.__ZencaNativeLocationFix === fix) {
             globalThis.__ZencaNativeLocationFix = null;
           }
-          setDeviceError(null);
+          if (active) setDeviceError(null);
         });
       } catch (error) {
-        setDeviceError(error);
+        if (active) setDeviceError(error);
         console.warn('Native foreground location update needs retry:', error);
       }
     };
@@ -226,10 +226,10 @@ export const AuthProvider = ({ children }) => {
           await clearCurrentDeviceLocation();
           globalThis.__ZencaNativeLocationClearPending = false;
           localStorage.removeItem(NATIVE_LOCATION_CLEAR_PENDING_KEY);
-          setDeviceError(null);
+          if (active) setDeviceError(null);
         });
       } catch (error) {
-        setDeviceError(error);
+        if (active) setDeviceError(error);
         console.warn('Native location clear needs retry:', error);
       }
     };

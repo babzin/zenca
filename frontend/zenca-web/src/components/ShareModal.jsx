@@ -73,8 +73,8 @@ export default function ShareModal({ alert, isOpen, onClose }) {
       // trusted from the Share dialog's earlier snapshot.
       const latest = await getTrustedContactChannelEligibility([contact.id]);
       setEligibility((current) => ({ ...current, ...latest }));
-      if (latest[contact.id]?.[channel] !== true) {
-        showToast.error('This contact is not currently eligible for that messaging channel.');
+      if (latest[contact.id]?.phone !== contact.phone || latest[contact.id]?.[channel] !== true) {
+        showToast.error('This contact number or channel consent changed. Refresh the alert share dialog and check again.');
         return;
       }
 
@@ -117,8 +117,9 @@ export default function ShareModal({ alert, isOpen, onClose }) {
               const smsConsent = getTrustedContactChannelConsent(contact, 'sms');
               const whatsappConsent = getTrustedContactChannelConsent(contact, 'whatsapp');
               const channelEligibility = eligibility[contact.id] || {};
-              const smsEligible = phone && channelEligibility.sms === true;
-              const whatsappEligible = phone && channelEligibility.whatsapp === true;
+              const phoneMatchesServer = channelEligibility.phone === contact.phone;
+              const smsEligible = phone && phoneMatchesServer && channelEligibility.sms === true;
+              const whatsappEligible = phone && phoneMatchesServer && channelEligibility.whatsapp === true;
 
               return (
                 <div key={contact.id} className="rounded-md bg-gray-50 dark:bg-gray-900 p-3">

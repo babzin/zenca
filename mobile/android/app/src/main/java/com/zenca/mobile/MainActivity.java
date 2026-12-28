@@ -2,6 +2,7 @@ package com.zenca.mobile;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.NotificationManager;
 import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
@@ -39,6 +40,7 @@ import org.json.JSONObject;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Locale;
+import java.util.UUID;
 
 public final class MainActivity extends Activity {
     public static final String ACTION_NATIVE_FCM_TOKEN_UPDATED =
@@ -49,8 +51,10 @@ public final class MainActivity extends Activity {
     private static final int MENU_DISABLE_NATIVE_PUSH = 103;
     private static final int MENU_SHARE_LOCATION = 104;
     private static final int MENU_CLEAR_LOCATION = 105;
+    private static final int MENU_SEND_SOS = 106;
     private static final int REQUEST_POST_NOTIFICATIONS = 201;
     private static final int REQUEST_LOCATION_PERMISSIONS = 202;
+    private static final int REQUEST_SOS_LOCATION = 203;
     private static final String APP_ASSET_HOST = "appassets.androidplatform.net";
     private static final String PUSH_PREFS = "zenca_native_push";
     private static final String PREF_FCM_TOKEN = "fcm_token";
@@ -62,6 +66,7 @@ public final class MainActivity extends Activity {
     private String pendingRoute;
     private Location pendingLocationFix;
     private boolean pendingLocationClear;
+    private String pendingSosPayload;
 
     private final BroadcastReceiver tokenReceiver = new BroadcastReceiver() {
         @Override
@@ -148,6 +153,7 @@ public final class MainActivity extends Activity {
                 webPageReady = true;
                 syncNativePushStateToWebView();
                 syncNativeLocationStateToWebView();
+                syncNativeSosRequestToWebView();
                 navigateToPendingRoute();
             }
         });
@@ -195,6 +201,7 @@ public final class MainActivity extends Activity {
         menu.add(Menu.NONE, MENU_DISABLE_NATIVE_PUSH, Menu.NONE, "Disable native notifications");
         menu.add(Menu.NONE, MENU_SHARE_LOCATION, Menu.NONE, "Share current location");
         menu.add(Menu.NONE, MENU_CLEAR_LOCATION, Menu.NONE, "Clear shared location");
+        menu.add(Menu.NONE, MENU_SEND_SOS, Menu.NONE, "Send emergency SOS");
         return true;
     }
 
@@ -230,6 +237,10 @@ public final class MainActivity extends Activity {
             clearSharedLocation();
             return true;
         }
+        if (item.getItemId() == MENU_SEND_SOS) {
+            confirmAndSendSos();
+            return true;
+        }
         return super.onOptionsItemSelected(item);
     }
 
@@ -254,6 +265,15 @@ public final class MainActivity extends Activity {
                 captureCurrentLocation();
             } else {
                 Toast.makeText(this, "Location permission was not granted.", Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
+
+        if (requestCode == REQUEST_SOS_LOCATION) {
+            if (hasForegroundLocationPermission()) {
+                captureSosLocation();
+            } else {
+                Toast.makeText(this, "Location permission was not granted. No SOS was submitted.", Toast.LENGTH_LONG).show();
             }
         }
     }
@@ -284,6 +304,100 @@ public final class MainActivity extends Activity {
             webView = null;
         }
         super.onDestroy();
+    }
+
+
+    private void confirmAndSendSos() {
+        new AlertDialog.Builder(this)
+                .setTitle("Send emergency SOS?")
+                .setMessage("Zenca will request a fresh foreground location and submit an emergency alert through your signed-in account. Continue only if you need help. This does not contact emergency services directly.")
+                .setNegativeButton("Not now", (dialog, which) -> dialog.dismiss())
+                .setPositiveButton("Continue", (dialog, which) -> requestSosLocation())
+                .show();
+    }
+
+    private void requestSosLocation() {
+        if (!hasForegroundLocationPermission()) {
+            requestPermissions(
+                    new String[]{
+                            Manifest.permission.ACCESS_COARSE_LOCATION,
+                            Manifest.permission.ACCESS_FINE_LOCATION
+                    },
+                    REQUEST_SOS_LOCATION
+            );
+            return;
+        }
+        captureSosLocation();
+    }
+
+    private void captureSosLocation() {
+        if (!hasForegroundLocationPermission()) return;
+
+        try {
+            FusedLocationProviderClient client = LocationServices.getFusedLocationProviderClient(this);
+            CancellationTokenSource cancellation = new CancellationTokenSource();
+            client.getCurrentLocation(
+                    Priority.PRIORITY_HIGH_ACCURACY,
+                    cancellation.getToken()
+            ).addOnCompleteListener(this, task -> {
+                if (!task.isSuccessful()) {
+                    Toast.makeText(this, "Could not obtain a current location. No SOS was submitted.", Toast.LENGTH_LONG).show();
+                    return;
+                }
+
+                Location location = task.getResult();
+                long now = System.currentTimeMillis();
+                if (location == null || !location.hasAccuracy()
+                        || !NativeLocationPolicy.isValid(
+                                location.getLatitude(),
+                                location.getLongitude(),
+                                location.getAccuracy(),
+                                location.getTime(),
+                                now
+                        )) {
+                    Toast.makeText(this, "A fresh, accurate location is unavailable. No SOS was submitted.", Toast.LENGTH_LONG).show();
+                    return;
+                }
+
+                try {
+                    JSONObject payload = new JSONObject();
+                    payload.put("latitude", location.getLatitude());
+                    payload.put("longitude", location.getLongitude());
+                    payload.put("accuracyM", location.getAccuracy());
+                    payload.put("capturedAt", java.time.Instant.ofEpochMilli(location.getTime()).toString());
+                    payload.put("requestId", UUID.randomUUID().toString());
+                    pendingSosPayload = payload.toString();
+
+                    if (webView == null) {
+                        pendingSosPayload = null;
+                        Toast.makeText(this, "Zenca is not ready. No SOS was submitted.", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+
+                    webPageReady = false;
+                    webView.post(() -> webView.loadUrl("https://" + APP_ASSET_HOST + "/"));
+                    Toast.makeText(this, "Location captured. Completing your SOS request in Zenca.", Toast.LENGTH_LONG).show();
+                } catch (Exception exception) {
+                    pendingSosPayload = null;
+                    Toast.makeText(this, "Could not prepare the SOS request. No alert was submitted.", Toast.LENGTH_LONG).show();
+                }
+            });
+        } catch (SecurityException exception) {
+            Toast.makeText(this, "Location permission is required to send an SOS.", Toast.LENGTH_LONG).show();
+        } catch (RuntimeException exception) {
+            Toast.makeText(this, "Location services are unavailable. No SOS was submitted.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void syncNativeSosRequestToWebView() {
+        if (webView == null || !webPageReady || pendingSosPayload == null) return;
+
+        String payload = pendingSosPayload;
+        pendingSosPayload = null;
+        String script = "window.__ZencaNativeSosRequest = " + payload + ";"
+                + "window.dispatchEvent(new CustomEvent('zenca-native-sos-request', {"
+                + "detail: window.__ZencaNativeSosRequest}));";
+        webView.evaluateJavascript(script, null);
     }
 
     private void shareCurrentLocation() {

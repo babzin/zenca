@@ -16,6 +16,7 @@ import { getDevicePlatform, getNativeFcmToken, isNativeFcmDisabled } from '../se
 const AuthContext = createContext();
 const NATIVE_PUSH_DISABLE_PENDING_KEY = 'zenca:native-push-disable-pending';
 const NATIVE_LOCATION_CLEAR_PENDING_KEY = 'zenca:native-location-clear-pending';
+const nativeLocationClearKey = (userId) => `${NATIVE_LOCATION_CLEAR_PENDING_KEY}:${userId}`;
 let lastRegisteredNativeToken = null;
 let nativeRegistrationPromise = null;
 let nativePushDisableInFlight = false;
@@ -191,6 +192,13 @@ export const AuthProvider = ({ children }) => {
     const syncNativeLocation = async () => {
       const fix = globalThis.__ZencaNativeLocationFix;
       if (!fix || !Number.isFinite(fix.latitude) || !Number.isFinite(fix.longitude)) return;
+      const fixUserId = globalThis.__ZencaNativeLocationFixUserId;
+      if (fixUserId && fixUserId !== user.id) {
+        globalThis.__ZencaNativeLocationFix = null;
+        globalThis.__ZencaNativeLocationFixUserId = null;
+        return;
+      }
+      if (!fixUserId) globalThis.__ZencaNativeLocationFixUserId = user.id;
 
       const capturedAtMs = Date.parse(fix.capturedAt);
       const now = Date.now();
@@ -207,9 +215,11 @@ export const AuthProvider = ({ children }) => {
           await updateCurrentDeviceLocation(fix.latitude, fix.longitude, {
             accuracyM: fix.accuracyM,
             capturedAt: fix.capturedAt,
+            userId: user.id,
           });
           if (globalThis.__ZencaNativeLocationFix === fix) {
             globalThis.__ZencaNativeLocationFix = null;
+            globalThis.__ZencaNativeLocationFixUserId = null;
           }
           if (active) setDeviceError(null);
         });
@@ -220,12 +230,17 @@ export const AuthProvider = ({ children }) => {
     };
 
     const clearNativeLocation = async () => {
-      localStorage.setItem(NATIVE_LOCATION_CLEAR_PENDING_KEY, 'true');
+      const pendingKey = nativeLocationClearKey(user.id);
+      const pendingUserId = globalThis.__ZencaNativeLocationClearUserId;
+      if (pendingUserId && pendingUserId !== user.id) return;
+      if (!pendingUserId) globalThis.__ZencaNativeLocationClearUserId = user.id;
+      localStorage.setItem(pendingKey, 'true');
       try {
         await queueNativeLocationOperation(async () => {
-          await clearCurrentDeviceLocation();
+          await clearCurrentDeviceLocation(user.id);
           globalThis.__ZencaNativeLocationClearPending = false;
-          localStorage.removeItem(NATIVE_LOCATION_CLEAR_PENDING_KEY);
+          globalThis.__ZencaNativeLocationClearUserId = null;
+          localStorage.removeItem(pendingKey);
           if (active) setDeviceError(null);
         });
       } catch (error) {
@@ -236,12 +251,16 @@ export const AuthProvider = ({ children }) => {
 
     const handleNativeLocation = () => {
       globalThis.__ZencaNativeLocationClearPending = false;
-      localStorage.removeItem(NATIVE_LOCATION_CLEAR_PENDING_KEY);
+      globalThis.__ZencaNativeLocationClearUserId = null;
+      localStorage.removeItem(nativeLocationClearKey(user.id));
+      globalThis.__ZencaNativeLocationFixUserId = user.id;
       syncNativeLocation();
     };
     const handleNativeLocationClear = () => {
       globalThis.__ZencaNativeLocationFix = null;
+      globalThis.__ZencaNativeLocationFixUserId = null;
       globalThis.__ZencaNativeLocationClearPending = true;
+      globalThis.__ZencaNativeLocationClearUserId = user.id;
       clearNativeLocation();
     };
 
@@ -266,10 +285,21 @@ export const AuthProvider = ({ children }) => {
       syncNativeToken();
     }
 
+    const pendingClearUserId = globalThis.__ZencaNativeLocationClearUserId;
+    const hasCurrentUserClearPending = localStorage.getItem(nativeLocationClearKey(user.id)) === 'true';
     if (globalThis.__ZencaNativeLocationClearPending === true
-      || localStorage.getItem(NATIVE_LOCATION_CLEAR_PENDING_KEY) === 'true') {
+      && (!pendingClearUserId || pendingClearUserId === user.id)) {
+      if (!pendingClearUserId) globalThis.__ZencaNativeLocationClearUserId = user.id;
+      clearNativeLocation();
+    } else if (hasCurrentUserClearPending) {
+      globalThis.__ZencaNativeLocationClearPending = true;
+      globalThis.__ZencaNativeLocationClearUserId = user.id;
       clearNativeLocation();
     } else {
+      if (globalThis.__ZencaNativeLocationClearPending === true && pendingClearUserId !== user.id) {
+        globalThis.__ZencaNativeLocationClearPending = false;
+        globalThis.__ZencaNativeLocationClearUserId = null;
+      }
       syncNativeLocation();
     }
 

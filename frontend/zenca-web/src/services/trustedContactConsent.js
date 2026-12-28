@@ -1,3 +1,5 @@
+import { supabase } from './supabase';
+
 const E164_PATTERN = /^\+[1-9][0-9]{7,14}$/;
 
 const STATUS_LABELS = {
@@ -30,4 +32,18 @@ export function getTrustedContactChannelConsent(contact, channel) {
     status: record.consent_status,
     label: STATUS_LABELS[record.consent_status] || 'Unknown',
   };
+}
+
+export async function getTrustedContactChannelEligibility(contactIds) {
+  if (!Array.isArray(contactIds) || contactIds.length === 0 || contactIds.length > 20) {
+    return {};
+  }
+  const { data, error } = await supabase.functions.invoke('trusted-contact-consent-eligibility', {
+    body: { contact_ids: contactIds },
+  });
+  if (error) throw new Error(error.message || 'Could not verify contact messaging consent.');
+  if (data?.success !== true || !data.eligibility || typeof data.eligibility !== 'object') {
+    throw new Error(data?.error || 'Could not verify contact messaging consent.');
+  }
+  return data.eligibility;
 }

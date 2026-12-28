@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(15);
+select plan(14);
 
 select has_column('public', 'device_tokens', 'last_location_accuracy_m',
   'device token records store the accuracy radius for a shared location');

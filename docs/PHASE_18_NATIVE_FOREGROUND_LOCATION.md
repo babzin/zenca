@@ -20,7 +20,7 @@
 - Location permission is not requested at app launch.
 - No background location permission, continuous location listener, foreground service or periodic polling is present.
 - A location is shared only after the user taps **Share current location**.
-- The app requires native push registration because the current nearby-alert workflow targets registered notification devices.
+- A one-shot fix is available locally to the SOS workflow even if native push is not enabled. Persisting the fix for nearby-alert matching requires an active native push registration; without one, the fix is not stored in the notification-device table.
 - The user can clear the previously shared location from the Android menu. Disabling push also clears the device location.
 - No location fix is persisted in browser local storage by the native bridge. The backend stores only the latest shared fix and its accuracy metadata, subject to existing retention rules.
 

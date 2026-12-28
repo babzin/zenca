@@ -109,17 +109,45 @@ export const clearDeviceUUID = async () => {
 };
 
 
-export const updateCurrentDeviceLocation = async (lat, lng) => {
+export const updateCurrentDeviceLocation = async (lat, lng, metadata = {}) => {
   if (!Number.isFinite(lat) || !Number.isFinite(lng)
     || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
     throw new Error('A valid GPS location is required.');
   }
-  const deviceUuid = await getDeviceUUID();
-  const { data, error } = await supabase.functions.invoke('update-device-location', {
-    body: { device_uuid: deviceUuid, latitude: lat, longitude: lng },
-  });
+
+  const body = {
+    device_uuid: await getDeviceUUID(),
+    latitude: lat,
+    longitude: lng,
+  };
+
+  if (metadata.accuracyM !== undefined && metadata.accuracyM !== null) {
+    if (!Number.isFinite(metadata.accuracyM) || metadata.accuracyM < 0 || metadata.accuracyM > 10000) {
+      throw new Error('Location accuracy must be between 0 and 10000 metres.');
+    }
+    body.accuracy_m = metadata.accuracyM;
+  }
+
+  if (metadata.capturedAt !== undefined) {
+    if (typeof metadata.capturedAt !== 'string' || !Number.isFinite(Date.parse(metadata.capturedAt))) {
+      throw new Error('Location capture time is invalid.');
+    }
+    body.captured_at = metadata.capturedAt;
+  }
+
+  const { data, error } = await supabase.functions.invoke('update-device-location', { body });
   if (error) throw new Error(error.message || 'Could not update device location.');
   if (!data?.success) throw new Error(data?.error || 'Could not update device location.');
+  return data;
+};
+
+export const clearCurrentDeviceLocation = async () => {
+  const deviceUuid = await getDeviceUUID();
+  const { data, error } = await supabase.functions.invoke('update-device-location', {
+    body: { device_uuid: deviceUuid, clear: true },
+  });
+  if (error) throw new Error(error.message || 'Could not clear device location.');
+  if (!data?.success) throw new Error(data?.error || 'Could not clear device location.');
   return data;
 };
 

@@ -83,7 +83,7 @@ export const AuthProvider = ({ children }) => {
 
     // A public contact-consent link must not create an anonymous account,
     // register a device or start location/push setup just to record a choice.
-    if (window.location.pathname.replace(/\\/+$/, '') === '/trusted-contact-consent') {
+    if (window.location.pathname === '/trusted-contact-consent') {
       setLoading(false);
       return () => { mounted = false; };
     }

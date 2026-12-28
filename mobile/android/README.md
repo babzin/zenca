@@ -70,7 +70,7 @@ Use the native overflow menu's **Volume-key test** entry to open the Phase 14 lo
 
 ## Not yet implemented
 
-Native location permissions/background location, OAuth/deep-link return handling, reliable background volume-key SOS, SMS/WhatsApp delivery and production emergency-response certification remain separate work. Physical-device and live Firebase/Supabase delivery tests are required before release.
+Background location, OAuth/deep-link return handling, reliable background volume-key SOS, automated SMS/WhatsApp provider delivery, contact-controlled consent invitations and production emergency-response certification remain separate work. Physical-device and live Firebase/Supabase delivery tests are required before release.
 
 ## Foreground location sharing
 
@@ -78,4 +78,11 @@ Native location permissions/background location, OAuth/deep-link return handling
 - Android may provide approximate location. Zenca records the accuracy radius and capture time with the fix.
 - Choose **Clear shared location** to remove the stored coordinates and accuracy metadata.
 - The app does not request background location permission, run a location foreground service, or poll location in the background.
-- Location sharing requires an active native push registration because the existing nearby-alert workflow targets registered notification devices.
+- A one-shot fix can be used locally by the SOS workflow without native push. Persisting it for nearby-alert matching requires an active native push registration.
+
+## Trusted-contact manual message composition
+
+- Contact-specific SMS and WhatsApp buttons appear after an SOS only when the server confirms valid, current consent for that exact channel and E.164 phone number.
+- SMS opens the native message composer through the allowlisted `sms:` / `smsto:` URI handler. WhatsApp opens a contact-specific `wa.me` compose link.
+- The user reviews and sends each message manually. No SMS permission, direct send, provider API or delivery receipt is used.
+- Contacts without eligible consent remain disabled. The contact-controlled invitation flow is not implemented yet.

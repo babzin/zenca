@@ -334,7 +334,7 @@ public final class MainActivity extends Activity {
                 .setTitle("Enable volume-key SOS shortcut?")
                 .setMessage(
                         "When Zenca is open and visible, four Volume Down presses within three seconds "
-                                + "open a 10-second SOS confirmation. No alert is sent unless you confirm. "
+                                + "open an SOS confirmation that expires 10 seconds after a fresh location is available. No alert is sent unless you confirm. "
                                 + "This shortcut does not work while Zenca is in the background, the screen is locked, "
                                 + "or the app process is stopped. Normal volume control remains active."
                 )
@@ -357,6 +357,10 @@ public final class MainActivity extends Activity {
                 .putBoolean(PREF_SOS_SHORTCUT_ENABLED, false)
                 .apply();
         sosShortcutDetector.reset();
+        pendingNativeSos = false;
+        if (webView != null && webPageReady) {
+            webView.evaluateJavascript("window.dispatchEvent(new Event('zenca-native-sos-cancel'));", null);
+        }
         invalidateOptionsMenu();
         Toast.makeText(this, "Volume-key SOS shortcut disabled.", Toast.LENGTH_SHORT).show();
     }

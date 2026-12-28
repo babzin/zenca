@@ -149,12 +149,17 @@ public final class MainActivity extends Activity {
 
         @Override
         public WebResourceResponse handle(String path) {
-            if (path == null || path.startsWith("/") || path.contains("\\")
-                    || path.contains("..")) {
+            if (path == null || path.contains("\\")) {
                 return null;
             }
 
-            String assetPath = path.isEmpty() ? "index.html" : path;
+            String normalizedPath = path.startsWith("/") ? path.substring(1) : path;
+            normalizedPath = Uri.decode(normalizedPath);
+            if (normalizedPath.contains("..") || normalizedPath.startsWith("/")) {
+                return null;
+            }
+
+            String assetPath = normalizedPath.isEmpty() ? "index.html" : normalizedPath;
             try {
                 return responseFor(assetPath);
             } catch (IOException missingAsset) {
@@ -171,7 +176,10 @@ public final class MainActivity extends Activity {
 
         private WebResourceResponse responseFor(String assetPath) throws IOException {
             InputStream stream = assets.open(assetPath);
-            return new WebResourceResponse(mimeType(assetPath), "UTF-8", stream);
+            String mime = mimeType(assetPath);
+            String encoding = mime.startsWith("text/") || mime.contains("javascript")
+                    || mime.contains("json") || mime.contains("svg") ? "UTF-8" : null;
+            return new WebResourceResponse(mime, encoding, stream);
         }
 
         private String mimeType(String path) {

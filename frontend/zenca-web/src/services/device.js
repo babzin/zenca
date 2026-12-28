@@ -115,8 +115,14 @@ export const updateCurrentDeviceLocation = async (lat, lng, metadata = {}) => {
     throw new Error('A valid GPS location is required.');
   }
 
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  if (userError || !userData.user?.id) throw userError || new Error('An authenticated session is required.');
+  if (metadata.userId && metadata.userId !== userData.user.id) {
+    throw new Error('The active account changed before this location could be shared.');
+  }
+
   const body = {
-    device_uuid: await getDeviceUUID(),
+    device_uuid: await getDeviceUUID(userData.user.id),
     latitude: lat,
     longitude: lng,
   };
@@ -141,8 +147,13 @@ export const updateCurrentDeviceLocation = async (lat, lng, metadata = {}) => {
   return data;
 };
 
-export const clearCurrentDeviceLocation = async () => {
-  const deviceUuid = await getDeviceUUID();
+export const clearCurrentDeviceLocation = async (expectedUserId = null) => {
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  if (userError || !userData.user?.id) throw userError || new Error('An authenticated session is required.');
+  if (expectedUserId && expectedUserId !== userData.user.id) {
+    throw new Error('The active account changed before this location could be cleared.');
+  }
+  const deviceUuid = await getDeviceUUID(userData.user.id);
   const { data, error } = await supabase.functions.invoke('update-device-location', {
     body: { device_uuid: deviceUuid, clear: true },
   });

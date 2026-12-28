@@ -238,8 +238,10 @@ export const AuthProvider = ({ children }) => {
       try {
         await queueNativeLocationOperation(async () => {
           await clearCurrentDeviceLocation(user.id);
-          globalThis.__ZencaNativeLocationClearPending = false;
-          globalThis.__ZencaNativeLocationClearUserId = null;
+          if (globalThis.__ZencaNativeLocationClearUserId === user.id) {
+            globalThis.__ZencaNativeLocationClearPending = false;
+            globalThis.__ZencaNativeLocationClearUserId = null;
+          }
           localStorage.removeItem(pendingKey);
           if (active) setDeviceError(null);
         });

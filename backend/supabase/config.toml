@@ -92,3 +92,6 @@ verify_jwt = true
 
 [functions.delete-account]
 verify_jwt = true
+
+[functions.trusted-contact-consent-eligibility]
+verify_jwt = true

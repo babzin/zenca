@@ -54,6 +54,9 @@ jobs:
 
       - name: Test native SOS request validation
         run: npm run test:native-sos
+ 
+      - name: Test consent-gated trusted-contact compose fallback
+        run: npm run test:contact-share
 
       - name: Test trusted contact consent presentation
         run: npm run test:trusted-contact-consent
@@ -112,6 +115,7 @@ jobs:
           deno check backend/supabase/functions/send-private/index.ts
           deno check backend/supabase/functions/log-error/index.ts
           deno check backend/supabase/functions/delete-account/index.ts
+          deno check backend/supabase/functions/trusted-contact-consent-eligibility/index.ts
           deno test backend/supabase/functions/_shared/notificationWorkerAuth.test.ts
           deno test backend/supabase/functions/_shared/privacy.test.ts
           deno test backend/supabase/functions/_shared/cors.test.ts

@@ -81,6 +81,13 @@ export const AuthProvider = ({ children }) => {
   useEffect(() => {
     let mounted = true;
 
+    // A public contact-consent link must not create an anonymous account,
+    // register a device or start location/push setup just to record a choice.
+    if (window.location.pathname === '/trusted-contact-consent') {
+      setLoading(false);
+      return () => { mounted = false; };
+    }
+
     const { data: subscription } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!mounted) return;
       setUser(session?.user || null);

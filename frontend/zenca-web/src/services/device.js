@@ -96,6 +96,9 @@ export const registerCurrentDevice = async ({ fcmToken, lat, lng, platform = get
   const { data, error } = await supabase.functions.invoke('register-device', { body });
   if (error) throw new Error(error.message || 'Device registration failed.');
   if (!data?.success) throw new Error(data?.error || 'Device registration failed.');
+  if (fcmToken && data.token_registered !== true) {
+    throw new Error(data.push_error || 'Push token registration could not be confirmed.');
+  }
   return data;
 };
 

@@ -203,8 +203,8 @@ export default function Settings() {
             </p>
           </div>
           {nativeAndroid ? (
-            <p className="text-sm text-amber-700 dark:text-amber-300">
-              This Android app registers its device as Android. Native push delivery and native location permissions are not enabled yet; browser service-worker push is intentionally disabled in this app.
+            <p className="text-sm text-gray-600 dark:text-gray-300">
+              Native notifications are managed from the Android app menu. Choose Enable native notifications to grant permission and register this device, or Disable native notifications to revoke its push token. Browser service-worker push remains disabled in the Android app. Native location permissions are not enabled in this phase.
             </p>
           ) : (
             <>

@@ -9,9 +9,13 @@ import {
   unregisterCurrentDevice,
 } from '../services/device';
 import { getExistingFcmToken, syncDeviceLocationIfGranted } from '../services/notifications';
-import { getDevicePlatform } from '../services/platform';
+import { getDevicePlatform, getNativeFcmToken, isNativeFcmDisabled } from '../services/platform';
 
 const AuthContext = createContext();
+const NATIVE_PUSH_DISABLE_PENDING_KEY = 'zenca:native-push-disable-pending';
+let lastRegisteredNativeToken = null;
+let nativeRegistrationPromise = null;
+let nativePushDisableInFlight = false;
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
@@ -23,25 +27,44 @@ export const AuthProvider = ({ children }) => {
 
   const registerDeviceWithExistingPush = async () => {
     const platform = getDevicePlatform();
-    let fcmToken = null;
+    if (platform === 'android' && nativeRegistrationPromise) {
+      return nativeRegistrationPromise;
+    }
 
-    // Android WebView uses native FCM in a later phase. Do not attempt browser
-    // service-worker push here; register the authenticated installation only.
-    if (platform === 'web') {
-      try {
-        fcmToken = await getExistingFcmToken();
-      } catch (error) {
-        console.warn('Existing push registration could not be refreshed:', error.message);
+    const registration = (async () => {
+      let fcmToken = null;
+
+      // Android WebView uses native FCM; browser service-worker push stays web-only.
+      if (platform === 'android') {
+        fcmToken = getNativeFcmToken();
+      } else {
+        try {
+          fcmToken = await getExistingFcmToken();
+        } catch (error) {
+          console.warn('Existing push registration could not be refreshed:', error.message);
+        }
+      }
+
+      const result = await registerCurrentDevice({ fcmToken, platform });
+      if (platform === 'android' && fcmToken) {
+        lastRegisteredNativeToken = fcmToken;
+      }
+      if (fcmToken && platform === 'web') {
+        await syncDeviceLocationIfGranted().catch((error) => {
+          console.warn('Device location refresh is pending:', error.message);
+        });
+      }
+      return result;
+    })();
+
+    if (platform === 'android') nativeRegistrationPromise = registration;
+    try {
+      return await registration;
+    } finally {
+      if (platform === 'android' && nativeRegistrationPromise === registration) {
+        nativeRegistrationPromise = null;
       }
     }
-
-    const result = await registerCurrentDevice({ fcmToken, platform });
-    if (fcmToken && platform === 'web') {
-      await syncDeviceLocationIfGranted().catch((error) => {
-        console.warn('Device location refresh is pending:', error.message);
-      });
-    }
-    return result;
   };
 
   useEffect(() => {
@@ -121,6 +144,65 @@ export const AuthProvider = ({ children }) => {
       setDeviceRegistering(false);
     }
   };
+
+  useEffect(() => {
+    if (!user?.id || loading || !deviceReady || getDevicePlatform() !== 'android') return undefined;
+    let active = true;
+
+    const disableNativePush = async () => {
+      if (nativePushDisableInFlight) return;
+      nativePushDisableInFlight = true;
+      localStorage.setItem(NATIVE_PUSH_DISABLE_PENDING_KEY, 'true');
+      try {
+        await unregisterCurrentDevice('disable_push');
+        localStorage.removeItem(NATIVE_PUSH_DISABLE_PENDING_KEY);
+        lastRegisteredNativeToken = null;
+        if (active) setDeviceError(null);
+      } catch (error) {
+        if (active) {
+          setDeviceReady(false);
+          setDeviceError(error);
+        }
+      } finally {
+        nativePushDisableInFlight = false;
+      }
+    };
+
+    const syncNativeToken = async () => {
+      const token = getNativeFcmToken();
+      if (!token || token === lastRegisteredNativeToken) return;
+      try {
+        await retryDeviceRegistration();
+      } catch (error) {
+        console.warn('Native push token registration needs retry:', error);
+      }
+    };
+
+    const handleTokenUpdate = () => {
+      localStorage.removeItem(NATIVE_PUSH_DISABLE_PENDING_KEY);
+      syncNativeToken();
+    };
+    const handlePushDisabled = () => {
+      globalThis.__ZencaNativeFcmToken = null;
+      globalThis.__ZencaNativeFcmDisabled = true;
+      disableNativePush();
+    };
+
+    window.addEventListener('zenca-native-fcm-token', handleTokenUpdate);
+    window.addEventListener('zenca-native-fcm-disabled', handlePushDisabled);
+
+    if (isNativeFcmDisabled() || localStorage.getItem(NATIVE_PUSH_DISABLE_PENDING_KEY) === 'true') {
+      disableNativePush();
+    } else {
+      syncNativeToken();
+    }
+
+    return () => {
+      active = false;
+      window.removeEventListener('zenca-native-fcm-token', handleTokenUpdate);
+      window.removeEventListener('zenca-native-fcm-disabled', handlePushDisabled);
+    };
+  }, [user?.id, loading, deviceReady]);
 
   const login = async (email, password) => {
     setAuthError(null);

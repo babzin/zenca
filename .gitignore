@@ -6,6 +6,7 @@ node_modules/
 dist/
 web-build/
 coverage/
+mobile/android/app/src/main/assets/
 
 # Local environment and secrets
 .env

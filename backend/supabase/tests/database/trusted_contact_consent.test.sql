@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(16);
+select plan(17);
 
 select has_table('public', 'trusted_contact_channel_consents',
   'trusted contact channel consent ledger exists');

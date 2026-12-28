@@ -132,6 +132,9 @@ jobs:
       - name: Test release preflight failure cases
         run: node --test scripts/zenca-release-preflight.test.mjs
 
+      - name: Test staging evidence validation and Go/No-Go rules
+        run: node --test scripts/zenca-staging-evidence-check.test.mjs
+
   native-android:
     runs-on: ubuntu-latest
     defaults:

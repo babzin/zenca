@@ -62,3 +62,15 @@ This repository represents an evolving project. Code-level integrations do not b
 ## Author
 
 **Babs Ahmed** · [GitHub](https://github.com/babzin) · [LinkedIn](https://www.linkedin.com/in/babs-ahmed-581b5a270) · [X](https://x.com/Saintbabz)
+
+## Native Android (experimental)
+
+The repository includes an experimental Android shell under `mobile/android`. It packages the existing React/Vite client into a native WebView using AndroidX WebViewAssetLoader. The native shell is not yet a complete emergency client: native authentication callbacks, FCM registration, native location, background behaviour and trusted-contact delivery remain separate implementation and acceptance work.
+
+The foreground-only Volume Down sequence screen is a local test and does not send SOS alerts or contact anyone. Do not treat this prototype as a dependable emergency service.
+
+See:
+- [Phase 13 mobile and SOS architecture](docs/PHASE_13_NATIVE_MOBILE_SOS_ARCHITECTURE.md)
+- [Phase 14 Android key feasibility](docs/PHASE_14_ANDROID_SOS_FEASIBILITY.md)
+- [Phase 15 native Android shell](docs/PHASE_15_NATIVE_ANDROID_SHELL.md)
+- [Android build instructions](mobile/android/README.md)

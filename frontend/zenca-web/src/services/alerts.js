@@ -6,7 +6,8 @@ export const uploadAlertPhoto = async () => null;
 export const sendAlert = async (text, category, lat, lng, requestId = null) => {
   const deviceUuid = await getDeviceUUID();
   const resolvedRequestId = requestId || globalThis.crypto?.randomUUID?.();
-  if (!resolvedRequestId) {
+  if (typeof resolvedRequestId !== 'string'
+    || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(resolvedRequestId)) {
     throw new Error('This device cannot securely create an alert request identifier.');
   }
 

@@ -67,7 +67,7 @@ begin
   if v_user_id is null or coalesce(auth.role(), '') <> 'authenticated' then
     raise exception 'Authentication required' using errcode = '42501';
   end if;
-  if p_channel not in ('sms', 'whatsapp') then
+  if p_channel is null or p_channel not in ('sms', 'whatsapp') then
     raise exception 'Unsupported consent channel' using errcode = '22023';
   end if;
 
@@ -247,7 +247,7 @@ begin
     raise exception 'Service role required' using errcode = '42501';
   end if;
   if p_token_hash is null or p_token_hash !~ '^[0-9a-f]{64}$'
-     or p_action not in ('accept', 'decline', 'withdraw')
+     or p_action is null or p_action not in ('accept', 'decline', 'withdraw')
      or p_consent_version is null or char_length(p_consent_version) not between 1 and 64
      or p_evidence_hash is null or p_evidence_hash !~ '^[0-9a-f]{64}$' then
     raise exception 'Invalid consent decision' using errcode = '22023';

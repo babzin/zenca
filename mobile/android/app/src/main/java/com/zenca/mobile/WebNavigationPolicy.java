@@ -18,4 +18,8 @@ public final class WebNavigationPolicy {
     public static boolean isExternalWebUrl(String scheme) {
         return "https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme);
     }
+
+    public static boolean isSmsComposeUri(String scheme) {
+        return "sms".equalsIgnoreCase(scheme) || "smsto".equalsIgnoreCase(scheme);
+    }
 }

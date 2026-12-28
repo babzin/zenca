@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
 import { getDeviceUUID } from './device';
+import { isE164PhoneNumber } from './trustedContactConsent';
 
 async function getCurrentUser() {
   const { data, error } = await supabase.auth.getUser();
@@ -22,6 +23,9 @@ export const getTrustedContacts = async () => {
 
 export const addTrustedContact = async (name, phone, relationship, isPrimary = false) => {
   const user = await getCurrentUser();
+  if (!isE164PhoneNumber(phone.trim())) {
+    throw new Error('Enter the phone number in international E.164 format, including + and the country code.');
+  }
   const deviceUuid = await getDeviceUUID(user.id);
   const { data, error } = await supabase.rpc('save_trusted_contact', {
     p_contact_id: null,
@@ -37,6 +41,9 @@ export const addTrustedContact = async (name, phone, relationship, isPrimary = f
 
 export const updateTrustedContact = async (id, name, phone, relationship, isPrimary = false) => {
   const user = await getCurrentUser();
+  if (!isE164PhoneNumber(phone.trim())) {
+    throw new Error('Enter the phone number in international E.164 format, including + and the country code.');
+  }
   const deviceUuid = await getDeviceUUID(user.id);
   const { data, error } = await supabase.rpc('save_trusted_contact', {
     p_contact_id: id,

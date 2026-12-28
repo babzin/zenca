@@ -11,7 +11,7 @@ create table if not exists public.trusted_contact_consent_invites (
   user_id uuid not null references auth.users(id) on delete cascade,
   channel text not null check (channel in ('sms', 'whatsapp')),
   phone_e164_snapshot text not null
-    check (phone_e164_snapshot ~ '^\\+[1-9][0-9]{7,14}$'),
+    check (phone_e164_snapshot ~ '^[+][1-9][0-9]{7,14}$'),
   consent_version text not null default 'v1'
     check (char_length(consent_version) between 1 and 64),
   created_by uuid not null,
@@ -82,7 +82,7 @@ begin
   if not found then
     raise exception 'Trusted contact not found' using errcode = '42501';
   end if;
-  if v_contact.phone !~ '^\\+[1-9][0-9]{7,14}$' then
+  if v_contact.phone !~ '^[+][1-9][0-9]{7,14}$' then
     raise exception 'Trusted contact phone must use E.164 format' using errcode = '22023';
   end if;
 

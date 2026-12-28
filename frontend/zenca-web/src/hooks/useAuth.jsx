@@ -200,6 +200,10 @@ export const AuthProvider = ({ children }) => {
       }
       if (!fixUserId) globalThis.__ZencaNativeLocationFixUserId = user.id;
 
+      // Without an active native FCM registration the latest fix remains local
+      // for an SOS request; there is no notification-device row to update.
+      if (!getNativeFcmToken()) return;
+
       const capturedAtMs = Date.parse(fix.capturedAt);
       const now = Date.now();
       if (!Number.isFinite(capturedAtMs)
@@ -242,7 +246,10 @@ export const AuthProvider = ({ children }) => {
             globalThis.__ZencaNativeLocationClearPending = false;
             globalThis.__ZencaNativeLocationClearUserId = null;
           }
+          globalThis.__ZencaLastNativeLocation = null;
+          globalThis.__ZencaNativeLocationFix = null;
           localStorage.removeItem(pendingKey);
+          window.dispatchEvent(new Event('zenca-native-location-reset'));
           if (active) setDeviceError(null);
         });
       } catch (error) {
@@ -266,9 +273,10 @@ export const AuthProvider = ({ children }) => {
       clearNativeLocation();
     };
 
-    const handleTokenUpdate = () => {
+    const handleTokenUpdate = async () => {
       localStorage.removeItem(NATIVE_PUSH_DISABLE_PENDING_KEY);
-      syncNativeToken();
+      await syncNativeToken();
+      syncNativeLocation();
     };
     const handlePushDisabled = () => {
       globalThis.__ZencaNativeFcmToken = null;
@@ -446,6 +454,12 @@ export const AuthProvider = ({ children }) => {
     // Revoke this installation before signing out so its push token cannot
     // continue receiving alerts intended for the previous account.
     await unregisterCurrentDevice('revoke_device', data.user.id);
+    globalThis.__ZencaNativeLocationFix = null;
+    globalThis.__ZencaLastNativeLocation = null;
+    globalThis.__ZencaNativeLocationFixUserId = null;
+    globalThis.__ZencaNativeSosPending = false;
+    window.dispatchEvent(new Event('zenca-native-location-reset'));
+    window.dispatchEvent(new Event('zenca-native-sos-cancel'));
 
     const { error } = await supabase.auth.signOut();
     if (error) throw error;

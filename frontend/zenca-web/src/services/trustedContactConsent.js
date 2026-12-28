@@ -22,7 +22,9 @@ export function getTrustedContactChannelConsent(contact, channel) {
   }
 
   if (record.consent_status === 'consented'
-    && (!isE164PhoneNumber(contact.phone) || record.phone_e164_snapshot !== contact.phone)) {
+    && (!isE164PhoneNumber(contact.phone)
+      || record.phone_e164_snapshot !== contact.phone
+      || record.consent_version !== 'v1')) {
     return { status: 'reconsent_required', label: 'Re-consent required' };
   }
 

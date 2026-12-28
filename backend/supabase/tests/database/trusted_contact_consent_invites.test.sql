@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(31);
+select plan(33);
 
 select has_table('public', 'trusted_contact_consent_invites',
   'contact consent invitation table exists');
@@ -128,9 +128,19 @@ select is((public.get_trusted_contact_consent_invite(
   'accepted contact can still withdraw using the original link after invitation expiry');
 
 select is((public.resolve_trusted_contact_consent_invite(
+  current_setting('test.phase22_sms_hash'), 'accept', 'v1', repeat('a', 64)
+)->>'already_recorded'), 'true',
+  'repeated acceptance remains idempotent after invitation expiry');
+
+select is((public.resolve_trusted_contact_consent_invite(
   current_setting('test.phase22_sms_hash'), 'withdraw', 'v1', repeat('b', 64)
 )->>'status'), 'withdrawn',
   'contact can withdraw consent after the initial invitation window');
+
+select is((public.resolve_trusted_contact_consent_invite(
+  current_setting('test.phase22_sms_hash'), 'withdraw', 'v1', repeat('b', 64)
+)->>'already_recorded'), 'true',
+  'repeated withdrawal remains idempotent');
 select is(public.is_trusted_contact_channel_eligible(
   '00000000-0000-4000-8000-000000000330', 'sms'
 ), false,

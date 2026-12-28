@@ -1,5 +1,6 @@
 import { registerCurrentDevice, updateCurrentDeviceLocation, unregisterCurrentDevice } from './device';
 import { saveNotification } from './notificationStorage';
+import { isNativeAndroid } from './platform';
 
 const PUSH_ENABLED_KEY = 'zenca:push_enabled';
 const FIREBASE_VERSION = '13.5.1';
@@ -88,6 +89,9 @@ function getCurrentPosition() {
 }
 
 export async function enablePushNotifications() {
+  if (isNativeAndroid()) {
+    throw new Error('Native Android push notifications are not enabled in this build yet.');
+  }
   if (!('Notification' in window) || !('serviceWorker' in navigator)) {
     throw new Error('This browser does not support web push notifications.');
   }
@@ -130,6 +134,7 @@ export async function enablePushNotifications() {
 }
 
 export async function getExistingFcmToken() {
+  if (isNativeAndroid()) return null;
   if (!isPushEnabledOnThisDevice() || typeof Notification === 'undefined') return null;
   if (Notification.permission !== 'granted') {
     try {

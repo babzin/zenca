@@ -46,6 +46,7 @@ public final class MainActivity extends Activity {
 
         webView = new WebView(this);
         WebSettings settings = webView.getSettings();
+        settings.setUserAgentString(settings.getUserAgentString() + " ZencaAndroid/0.2");
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(false);

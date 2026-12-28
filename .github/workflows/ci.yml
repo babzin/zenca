@@ -49,6 +49,9 @@ jobs:
       - name: Build frontend
         run: npm run build
 
+      - name: Test native client platform detection
+        run: node --test tests/platform.test.js
+
   database-migration-tests:
     runs-on: ubuntu-latest
     steps:
@@ -105,6 +108,7 @@ jobs:
           deno check backend/supabase/functions/delete-account/index.ts
           deno test backend/supabase/functions/_shared/notificationWorkerAuth.test.ts
           deno test backend/supabase/functions/_shared/privacy.test.ts
+          deno test backend/supabase/functions/_shared/cors.test.ts
   release-preflight:
     runs-on: ubuntu-latest
     steps:

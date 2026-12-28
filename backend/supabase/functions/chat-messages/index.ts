@@ -1,19 +1,12 @@
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.112.2';
 import { invokeNotificationWorker } from '../_shared/notificationWorker.ts';
+import { corsHeadersFor } from '../_shared/cors.ts';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': Deno.env.get('APP_ORIGIN') ?? '',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Vary': 'Origin',
-  'Cache-Control': 'no-store',
-};
-
-function json(body: Record<string, unknown>, status = 200) {
+function json(req: Request, body: Record<string, unknown>, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { ...corsHeaders, 'Content-Type': 'application/json; charset=utf-8' },
+    headers: { ...corsHeadersFor(req), 'Content-Type': 'application/json; charset=utf-8' },
   });
 }
 
@@ -32,23 +25,23 @@ function mapError(code?: string, details?: string) {
 }
 
 serve(async (req: Request) => {
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
-  if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeadersFor(req) });
+  if (req.method !== 'POST') return json(req, { error: 'Method not allowed' }, 405);
 
   const authorization = req.headers.get('Authorization');
-  if (!authorization?.startsWith('Bearer ')) return json({ error: 'Authentication required' }, 401);
+  if (!authorization?.startsWith('Bearer ')) return json(req, { error: 'Authentication required' }, 401);
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? Deno.env.get('URL');
   const anonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? Deno.env.get('ANON_KEY');
   const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SERVICE_ROLE_KEY');
   if (!supabaseUrl || !anonKey || !serviceRoleKey) {
     console.error('Chat service environment is incomplete');
-    return json({ error: 'Chat is temporarily unavailable' }, 503);
+    return json(req, { error: 'Chat is temporarily unavailable' }, 503);
   }
 
   try {
     const rawBody = await req.text();
-    if (rawBody.length > 8192) return json({ error: 'Request too large' }, 413);
+    if (rawBody.length > 8192) return json(req, { error: 'Request too large' }, 413);
     const body = JSON.parse(rawBody);
 
     const authClient = createClient(supabaseUrl, anonKey, {
@@ -56,9 +49,9 @@ serve(async (req: Request) => {
       global: { headers: { Authorization: authorization } },
     });
     const { data: authData, error: authError } = await authClient.auth.getUser();
-    if (authError || !authData.user) return json({ error: 'Invalid or expired session' }, 401);
+    if (authError || !authData.user) return json(req, { error: 'Invalid or expired session' }, 401);
 
-    if (!validUuid(body?.alert_id)) return json({ error: 'A valid alert identifier is required' }, 400);
+    if (!validUuid(body?.alert_id)) return json(req, { error: 'A valid alert identifier is required' }, 400);
 
     if (body?.action === 'get') {
       const { data: messages, error } = await authClient
@@ -69,14 +62,14 @@ serve(async (req: Request) => {
         .limit(200);
       if (error) {
         console.error('Chat history read failed:', error.code);
-        return json({ error: error.code === '42501' ? 'You cannot view this alert conversation.' : 'Could not load messages.' }, error.code === '42501' ? 403 : 500);
+        return json(req, { error: error.code === '42501' ? 'You cannot view this alert conversation.' : 'Could not load messages.' }, error.code === '42501' ? 403 : 500);
       }
-      return json({ success: true, messages: messages ?? [] });
+      return json(req, { success: true, messages: messages ?? [] });
     }
 
-    if (body?.action !== 'send') return json({ error: 'Unknown chat action' }, 400);
+    if (body?.action !== 'send') return json(req, { error: 'Unknown chat action' }, 400);
     if (typeof body.message !== 'string' || body.message.trim().length < 1 || body.message.length > 4000) {
-      return json({ error: 'Messages must contain between 1 and 4000 characters.' }, 400);
+      return json(req, { error: 'Messages must contain between 1 and 4000 characters.' }, 400);
     }
 
     const admin = createClient(supabaseUrl, serviceRoleKey, {
@@ -90,7 +83,7 @@ serve(async (req: Request) => {
     if (messageError) {
       const mapped = mapError(messageError.code, messageError.details);
       console.error('Chat message creation rejected:', messageError.code);
-      return json({ error: mapped.message }, mapped.status);
+      return json(req, { error: mapped.message }, mapped.status);
     }
 
     const { data: queued, error: queueError } = await admin.rpc('enqueue_chat_message_notifications', {
@@ -109,9 +102,9 @@ serve(async (req: Request) => {
       };
     }
 
-    return json({ success: true, message, notification_queue: notificationQueue });
+    return json(req, { success: true, message, notification_queue: notificationQueue });
   } catch (error) {
     console.error('Chat request failed:', error instanceof Error ? error.message : 'unknown');
-    return json({ error: 'Invalid chat request' }, 400);
+    return json(req, { error: 'Invalid chat request' }, 400);
   }
 });

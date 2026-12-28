@@ -74,3 +74,4 @@ See:
 - [Phase 14 Android key feasibility](docs/PHASE_14_ANDROID_SOS_FEASIBILITY.md)
 - [Phase 15 native Android shell](docs/PHASE_15_NATIVE_ANDROID_SHELL.md)
 - [Android build instructions](mobile/android/README.md)
+- [Phase 16 Android device registration and CORS](docs/PHASE_16_ANDROID_DEVICE_REGISTRATION.md)

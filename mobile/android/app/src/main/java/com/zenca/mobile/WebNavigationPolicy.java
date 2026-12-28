@@ -12,7 +12,7 @@ public final class WebNavigationPolicy {
         return "https".equalsIgnoreCase(scheme)
                 && LOCAL_ASSET_HOST.equalsIgnoreCase(host)
                 && path != null
-                && ("/".equals(path) || path.startsWith("/"));
+                && path.startsWith("/");
     }
 
     public static boolean isExternalWebUrl(String scheme) {

@@ -69,7 +69,7 @@ Native location permissions/background location, OAuth/deep-link return handling
 - Android may provide approximate location. Zenca records the accuracy radius and capture time with the fix.
 - Choose **Clear shared location** to remove the stored coordinates and accuracy metadata.
 - The app does not request background location permission, run a location foreground service, or poll location in the background.
-- Location sharing requires an active native push registration because the existing nearby-alert workflow targets registered notification devices.
+- A one-shot fix can be used locally by the SOS workflow without native push. Persisting it for nearby-alert matching requires an active native push registration.
 
 ## Foreground volume-key SOS shortcut
 

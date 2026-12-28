@@ -31,3 +31,35 @@ export function getTrustedContactChannelConsent(contact, channel) {
     label: STATUS_LABELS[record.consent_status] || 'Unknown',
   };
 }
+
+export function buildConsentInviteUrl(token, configuredAppUrl, currentOrigin) {
+  if (!isConsentToken(token)) throw new Error('Invalid consent invitation token');
+
+  const configured = typeof configuredAppUrl === 'string' ? configuredAppUrl.trim() : '';
+  const fallback = typeof currentOrigin === 'string'
+    && !currentOrigin.includes('appassets.androidplatform.net')
+    ? currentOrigin
+    : '';
+  const baseUrl = configured || fallback;
+  if (!baseUrl) {
+    throw new Error('Set VITE_PUBLIC_APP_URL to the public Zenca website before creating contact consent links.');
+  }
+
+  let parsed;
+  try {
+    parsed = new URL(baseUrl);
+  } catch {
+    throw new Error('The public Zenca website URL is invalid.');
+  }
+
+  const isLocalDevelopment = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1';
+  if ((parsed.protocol !== 'https:' && !(isLocalDevelopment && parsed.protocol === 'http:'))
+    || parsed.username || parsed.password
+    || parsed.pathname !== '/' || parsed.search || parsed.hash) {
+    throw new Error('The public Zenca website URL must be an HTTPS origin.');
+  }
+
+  const inviteUrl = new URL('/trusted-contact-consent', parsed.origin);
+  inviteUrl.hash = 'token=' + token;
+  return inviteUrl.toString();
+}

@@ -120,15 +120,15 @@ begin
 
   -- Recover abandoned worker leases after a process crash. The bounded attempt
   -- counter prevents a permanently stuck row from cycling forever.
-  update public.trusted_contact_alert_deliveries
-  set status = case when attempt_count >= 5 then 'failed' else 'pending' end,
+  update public.trusted_contact_alert_deliveries as d
+  set status = case when d.attempt_count >= 5 then 'failed' else 'pending' end,
       available_at = now(),
       locked_at = null,
       locked_by = null,
       last_error_code = 'WORKER_LEASE_EXPIRED',
       updated_at = now()
-  where status = 'sending'
-    and locked_at < now() - interval '5 minutes';
+  where d.status = 'sending'
+    and d.locked_at < now() - interval '5 minutes';
 
   -- Expired alerts and revoked/changed/unverified contacts must never be sent.
   update public.trusted_contact_alert_deliveries d

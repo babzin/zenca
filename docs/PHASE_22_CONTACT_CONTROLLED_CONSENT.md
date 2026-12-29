@@ -49,6 +49,7 @@ Allow a trusted contact, not the account owner, to decide whether they agree to 
 
 ## Validation
 
+- The invitation pgTAP suite contains 35 assertions and exercises privilege boundaries, owner/contact separation, hash-only token storage, independent channel decisions, expiry, idempotency, withdrawal, replacement-link revocation, phone-number invalidation and E.164 enforcement.
 - Frontend CI covers E.164 validation, consent-state display and safe invite URL construction.
 - Deno CI checks the public Edge Function and tests token/evidence hashing.
 - Database CI applies the invitation migration and runs pgTAP tests for owner authorization, token hash storage, invitation expiry, acceptance, decline, withdrawal, idempotency and number-change invalidation.

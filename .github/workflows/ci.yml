@@ -106,6 +106,8 @@ jobs:
           deno check backend/supabase/functions/update-guardian-location/index.ts
           deno check backend/supabase/functions/broadcast-alert/index.ts
           deno check backend/supabase/functions/process-notification-queue/index.ts
+          deno check backend/supabase/functions/process-trusted-contact-dispatch/index.ts
+          deno check backend/supabase/functions/trusted-contact-message-status/index.ts
           deno check backend/supabase/functions/unregister-device/index.ts
           deno check backend/supabase/functions/update-device-location/index.ts
           deno check backend/supabase/functions/chat-messages/index.ts
@@ -118,6 +120,8 @@ jobs:
           deno test backend/supabase/functions/_shared/trustedContactChannelVerification.test.ts
           deno test backend/supabase/functions/_shared/trustedContactConsent.test.ts
           deno test backend/supabase/functions/_shared/notificationWorkerAuth.test.ts
+          deno test backend/supabase/functions/_shared/trustedContactMessaging.test.ts
+          deno test backend/supabase/functions/_shared/twilioWebhookSignature.test.ts
           deno test backend/supabase/functions/_shared/privacy.test.ts
           deno test backend/supabase/functions/_shared/cors.test.ts
   release-preflight:

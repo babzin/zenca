@@ -103,3 +103,11 @@ verify_jwt = false
 
 [functions.safety-bulletins]
 verify_jwt = true
+
+# Server-to-server trusted-contact messaging worker uses a signed request body.
+[functions.process-trusted-contact-dispatch]
+verify_jwt = false
+
+# Twilio status callbacks are authenticated with X-Twilio-Signature.
+[functions.trusted-contact-message-status]
+verify_jwt = false

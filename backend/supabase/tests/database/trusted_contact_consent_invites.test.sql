@@ -1,0 +1,106 @@
+begin;
+create extension if not exists pgtap with schema extensions;
+set local search_path = public, extensions;
+select plan(35);
+
+select has_table('public','trusted_contact_consent_invites','invitation table exists');
+select ok((select relrowsecurity from pg_class where oid='public.trusted_contact_consent_invites'::regclass),'invitation table has RLS');
+select ok(not has_table_privilege('anon','public.trusted_contact_consent_invites','SELECT'),'anon cannot read invitation rows');
+select ok(not has_table_privilege('authenticated','public.trusted_contact_consent_invites','SELECT'),'authenticated cannot read invitation metadata');
+select ok(not has_table_privilege('authenticated','public.trusted_contact_consent_invites','INSERT'),'authenticated cannot insert invitation rows');
+select ok(not has_table_privilege('authenticated','public.trusted_contact_consent_invites','UPDATE'),'authenticated cannot update invitation rows');
+select ok(not has_table_privilege('authenticated','public.trusted_contact_consent_invites','DELETE'),'authenticated cannot delete invitation history');
+select ok(has_function_privilege('authenticated','public.create_trusted_contact_consent_invite(uuid,text)','EXECUTE'),'owner RPC is executable by authenticated');
+select ok(not has_function_privilege('authenticated','public.get_trusted_contact_consent_invite(text)','EXECUTE'),'preview is service-role only');
+select ok(not has_function_privilege('authenticated','public.resolve_trusted_contact_consent_invite(text,text,text,text)','EXECUTE'),'decision resolver is service-role only');
+select ok(has_function_privilege('service_role','public.get_trusted_contact_consent_invite(text)','EXECUTE'),'service role can preview');
+select ok(has_function_privilege('service_role','public.resolve_trusted_contact_consent_invite(text,text,text,text)','EXECUTE'),'service role can resolve');
+
+insert into auth.users(id,aud,role,email,encrypted_password) values
+('00000000-0000-4000-8000-000000000310','authenticated','authenticated','phase22-owner@example.invalid',''),
+('00000000-0000-4000-8000-000000000311','authenticated','authenticated','phase22-other@example.invalid','');
+insert into public.citizen_devices(device_uuid,user_id,platform) values
+('00000000-0000-4000-8000-000000000320','00000000-0000-4000-8000-000000000310','web'),
+('00000000-0000-4000-8000-000000000321','00000000-0000-4000-8000-000000000311','web');
+insert into public.trusted_contacts(id,user_id,device_uuid,name,phone) values
+('00000000-0000-4000-8000-000000000330','00000000-0000-4000-8000-000000000310','00000000-0000-4000-8000-000000000320','Owner Contact','+2348012345678'),
+('00000000-0000-4000-8000-000000000331','00000000-0000-4000-8000-000000000311','00000000-0000-4000-8000-000000000321','Other Contact','+2348098765432');
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000310',true);
+select set_config('request.jwt.claim.role','authenticated',true);
+select throws_ok($q$select public.create_trusted_contact_consent_invite('00000000-0000-4000-8000-000000000331','sms')$q$,'42501',null,'owner cannot invite another account contact');
+select set_config('test.phase22_sms_token',public.create_trusted_contact_consent_invite('00000000-0000-4000-8000-000000000330','sms')->>'token',true);
+select set_config('test.phase22_sms_hash',encode(extensions.digest(convert_to(current_setting('test.phase22_sms_token'),'UTF8'),'sha256'),'hex'),true);
+select ok(current_setting('test.phase22_sms_token') ~ '^[0-9a-f]{64}$','owner receives 256-bit hex token');
+reset role;
+set local role service_role;
+select set_config('request.jwt.claim.role','service_role',true);
+select is((select token_hash from public.trusted_contact_consent_invites where token_hash=current_setting('test.phase22_sms_hash')),current_setting('test.phase22_sms_hash'),'database stores only token hash');
+select is((select consent_status from public.trusted_contact_channel_consents where trusted_contact_id='00000000-0000-4000-8000-000000000330' and channel='sms'),'pending','invitation sets only SMS channel pending');
+select is((public.get_trusted_contact_consent_invite(current_setting('test.phase22_sms_hash'))->>'status'),'pending','valid preview is pending');
+select is(right(public.get_trusted_contact_consent_invite(current_setting('test.phase22_sms_hash'))->>'phone_masked',4),'5678','preview masks phone except final four');
+select is((public.resolve_trusted_contact_consent_invite(current_setting('test.phase22_sms_hash'),'accept','v1',repeat('a',64))->>'status'),'consented','contact accepts channel');
+select is(public.is_trusted_contact_channel_eligible('00000000-0000-4000-8000-000000000330','sms'),true,'accepted consent passes delivery guard');
+select is((public.resolve_trusted_contact_consent_invite(current_setting('test.phase22_sms_hash'),'accept','v1',repeat('a',64))->>'already_recorded'),'true','acceptance is idempotent');
+update public.trusted_contact_consent_invites set created_at=now()-interval '2 days',expires_at=now()-interval '1 day' where token_hash=current_setting('test.phase22_sms_hash');
+select is((public.get_trusted_contact_consent_invite(current_setting('test.phase22_sms_hash'))->>'can_withdraw'),'true','accepted link remains withdrawable after expiry');
+select is((public.resolve_trusted_contact_consent_invite(current_setting('test.phase22_sms_hash'),'accept','v1',repeat('a',64))->>'already_recorded'),'true','repeat accept remains idempotent after expiry');
+select is((public.resolve_trusted_contact_consent_invite(current_setting('test.phase22_sms_hash'),'withdraw','v1',repeat('b',64))->>'status'),'withdrawn','contact withdraws after window');
+select is((public.resolve_trusted_contact_consent_invite(current_setting('test.phase22_sms_hash'),'withdraw','v1',repeat('b',64))->>'already_recorded'),'true','withdrawal is idempotent');
+select is(public.is_trusted_contact_channel_eligible('00000000-0000-4000-8000-000000000330','sms'),false,'withdrawal disables future delivery');
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000310',true);
+select set_config('request.jwt.claim.role','authenticated',true);
+select set_config('test.phase22_whatsapp_token',public.create_trusted_contact_consent_invite('00000000-0000-4000-8000-000000000330','whatsapp')->>'token',true);
+select set_config('test.phase22_whatsapp_hash',encode(extensions.digest(convert_to(current_setting('test.phase22_whatsapp_token'),'UTF8'),'sha256'),'hex'),true);
+reset role;
+set local role service_role;
+select set_config('request.jwt.claim.role','service_role',true);
+select is((public.resolve_trusted_contact_consent_invite(current_setting('test.phase22_whatsapp_hash'),'decline','v1',repeat('c',64))->>'status'),'declined','contact declines independent WhatsApp channel');
+select is(public.is_trusted_contact_channel_eligible('00000000-0000-4000-8000-000000000330','whatsapp'),false,'declined channel is not eligible');
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000310',true);
+select set_config('request.jwt.claim.role','authenticated',true);
+select set_config('test.phase22_expired_token',public.create_trusted_contact_consent_invite('00000000-0000-4000-8000-000000000330','sms')->>'token',true);
+select set_config('test.phase22_expired_hash',encode(extensions.digest(convert_to(current_setting('test.phase22_expired_token'),'UTF8'),'sha256'),'hex'),true);
+reset role;
+set local role service_role;
+select set_config('request.jwt.claim.role','service_role',true);
+update public.trusted_contact_consent_invites set created_at=now()-interval '2 minutes',expires_at=now()-interval '1 minute' where token_hash=current_setting('test.phase22_expired_hash');
+select is((public.get_trusted_contact_consent_invite(current_setting('test.phase22_expired_hash'))->>'status'),'expired','pending invite expires');
+select throws_ok($q$select public.resolve_trusted_contact_consent_invite(current_setting('test.phase22_expired_hash'),'accept','v1',repeat('d',64))$q$,'22023',null,'expired invite cannot be accepted');
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000310',true);
+select set_config('request.jwt.claim.role','authenticated',true);
+select set_config('test.phase22_replacement_token',public.create_trusted_contact_consent_invite('00000000-0000-4000-8000-000000000330','sms')->>'token',true);
+select set_config('test.phase22_replacement_hash',encode(extensions.digest(convert_to(current_setting('test.phase22_replacement_token'),'UTF8'),'sha256'),'hex'),true);
+reset role;
+set local role service_role;
+select set_config('request.jwt.claim.role','service_role',true);
+select is((public.get_trusted_contact_consent_invite(current_setting('test.phase22_expired_hash'))->>'status'),'invalidated','replacement revokes previous pending link');
+select is((public.get_trusted_contact_consent_invite(current_setting('test.phase22_replacement_hash'))->>'status'),'pending','replacement invite remains active');
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000310',true);
+select set_config('request.jwt.claim.role','authenticated',true);
+select set_config('test.phase22_changed_token',public.create_trusted_contact_consent_invite('00000000-0000-4000-8000-000000000330','whatsapp')->>'token',true);
+select set_config('test.phase22_changed_hash',encode(extensions.digest(convert_to(current_setting('test.phase22_changed_token'),'UTF8'),'sha256'),'hex'),true);
+reset role;
+set local role service_role;
+select set_config('request.jwt.claim.role','service_role',true);
+update public.trusted_contacts set phone='+2348012345679' where id='00000000-0000-4000-8000-000000000330';
+select is((public.get_trusted_contact_consent_invite(current_setting('test.phase22_changed_hash'))->>'status'),'invalidated','phone change invalidates invite');
+select throws_ok($q$select public.resolve_trusted_contact_consent_invite(current_setting('test.phase22_changed_hash'),'accept','v1',repeat('e',64))$q$,'22023',null,'invite cannot grant consent to changed number');
+update public.trusted_contacts set phone='08012345678' where id='00000000-0000-4000-8000-000000000330';
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000310',true);
+select set_config('request.jwt.claim.role','authenticated',true);
+select throws_ok($q$select public.create_trusted_contact_consent_invite('00000000-0000-4000-8000-000000000330','sms')$q$,'22023',null,'invite requires E.164 number');
+reset role;
+select * from finish();
+rollback;

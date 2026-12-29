@@ -79,3 +79,11 @@ Native location permissions/background location, OAuth/deep-link return handling
 - Choose **Clear shared location** to remove the stored coordinates and accuracy metadata.
 - The app does not request background location permission, run a location foreground service, or poll location in the background.
 - Location sharing requires an active native push registration because the existing nearby-alert workflow targets registered notification devices.
+
+## Contact consent links
+
+- The Trusted Contacts screen can create a separate SMS or WhatsApp consent link for an E.164 phone number.
+- The owner must share the link privately using their own messaging app. Zenca does not send the invitation.
+- Native Android builds must set VITE_PUBLIC_APP_URL to the public HTTPS website origin; appassets.androidplatform.net is not a valid recipient link host.
+- The contact opens a public page to accept, decline or withdraw. The link is a bearer credential and does not independently verify phone ownership.
+- Accepting records a future preference only. No SMS/WhatsApp provider is configured or used.

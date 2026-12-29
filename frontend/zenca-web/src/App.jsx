@@ -12,6 +12,7 @@ import AdminDashboard from './pages/AdminDashboard';
 import AlertDetail from './pages/AlertDetail';
 import GuardianApplication from './pages/GuardianApplication';
 import TrustedContacts from './pages/TrustedContacts';
+import TrustedContactConsent from './pages/TrustedContactConsent';
 import Settings from './pages/Settings';
 import AgencySubscriptionScreen from './pages/AgencySubscriptionScreen';
 import ProtectedRoute from './components/ProtectedRoute';
@@ -70,6 +71,7 @@ export default function App() {
             <Route path="/signup" element={<Signup />} />
             <Route path="/forgot-password" element={<ForgotPassword />} />
             <Route path="/subscribe" element={<AgencySubscriptionScreen />} />
+            <Route path="/trusted-contact-consent" element={<TrustedContactConsent />} />
             <Route path="/" element={<Navigate to="/citizen" replace />} />
             <Route element={<Layout />}>
               <Route path="/citizen" element={<CitizenDashboard />} />

@@ -8,13 +8,13 @@ const REQUIRED_FUNCTIONS = [
   "guardian-workflow", "guardian-admin", "alert-workflow", "broadcast-alert",
   "update-guardian-availability", "update-guardian-location",
   "process-notification-queue", "unregister-device", "update-device-location",
-  "chat-messages", "track-alert", "log-error", "delete-account",
+  "chat-messages", "track-alert", "log-error", "delete-account", "trusted-contact-consent",
 ];
 const REQUIRED_FRONTEND_KEYS = [
   "VITE_SUPABASE_URL", "VITE_SUPABASE_ANON_KEY", "VITE_FIREBASE_API_KEY",
   "VITE_FIREBASE_AUTH_DOMAIN", "VITE_FIREBASE_PROJECT_ID",
   "VITE_FIREBASE_STORAGE_BUCKET", "VITE_FIREBASE_MESSAGING_SENDER_ID",
-  "VITE_FIREBASE_APP_ID", "VITE_FIREBASE_VAPID_KEY",
+  "VITE_FIREBASE_APP_ID", "VITE_FIREBASE_VAPID_KEY", "VITE_PUBLIC_APP_URL",
 ];
 
 async function exists(file) {
@@ -38,7 +38,7 @@ export async function runChecks(root) {
     if (!match) continue;
     const jwt = match[1].match(/^\s*verify_jwt\s*=\s*(true|false)\s*$/m)?.[1];
     check(Boolean(jwt), `Missing verify_jwt setting: ${name}`);
-    check(name === "process-notification-queue" ? jwt === "false" : jwt === "true",
+    check(["process-notification-queue", "trusted-contact-consent"].includes(name) ? jwt === "false" : jwt === "true",
       `Unexpected verify_jwt setting for ${name}`);
     check(await exists(path.join(root, `backend/supabase/functions/${name}/index.ts`)),
       `Missing Edge Function source: ${name}`);

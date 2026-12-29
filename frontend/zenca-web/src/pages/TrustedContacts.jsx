@@ -8,6 +8,7 @@ import {
 import { showToast } from '../utils/toast';
 import ZencaLoader from '../components/ZencaLoader';
 import { getTrustedContactChannelConsent, isE164PhoneNumber } from '../services/trustedContactConsent';
+import { createTrustedContactConsentInvite } from '../services/trustedContactConsentApi';
 
 export default function TrustedContacts() {
   const [contacts, setContacts] = useState([]);
@@ -19,6 +20,8 @@ export default function TrustedContacts() {
   const [relationship, setRelationship] = useState('');
   const [isPrimary, setIsPrimary] = useState(false);
   const [editingId, setEditingId] = useState(null);
+  const [consentInviteLinks, setConsentInviteLinks] = useState({});
+  const [creatingInviteKey, setCreatingInviteKey] = useState(null);
 
   const loadContacts = useCallback(async () => {
     try {
@@ -51,6 +54,12 @@ export default function TrustedContacts() {
     try {
       if (editingId) {
         await updateTrustedContact(editingId, name, phone, relationship, isPrimary);
+        setConsentInviteLinks((current) => {
+          const next = { ...current };
+          delete next[`${editingId}:sms`];
+          delete next[`${editingId}:whatsapp`];
+          return next;
+        });
         showToast.success('Contact updated.');
       } else {
         await addTrustedContact(name, phone, relationship, isPrimary);
@@ -71,6 +80,12 @@ export default function TrustedContacts() {
     try {
       await deleteTrustedContact(id);
       setContacts((current) => current.filter((contact) => contact.id !== id));
+      setConsentInviteLinks((current) => {
+        const next = { ...current };
+        delete next[`${id}:sms`];
+        delete next[`${id}:whatsapp`];
+        return next;
+      });
       if (editingId === id) resetForm();
       showToast.success('Contact deleted.');
     } catch (error) {
@@ -86,6 +101,38 @@ export default function TrustedContacts() {
     setRelationship(contact.relationship || '');
     setIsPrimary(Boolean(contact.is_primary));
     setEditingId(contact.id);
+  };
+
+  const handleCreateConsentInvite = async (contact, channel) => {
+    if (!isE164PhoneNumber(contact.phone)) {
+      showToast.error('Use a valid E.164 phone number before creating a consent link.');
+      return;
+    }
+    const key = `${contact.id}:${channel}`;
+    setCreatingInviteKey(key);
+    try {
+      const invite = await createTrustedContactConsentInvite(contact.id, channel);
+      setConsentInviteLinks((current) => ({ ...current, [key]: invite }));
+      await loadContacts();
+      showToast.success(`Consent link created. Share it with ${contact.name} yourself; Zenca did not send a message.`);
+    } catch (error) {
+      showToast.error(error.message || 'Could not create the consent link.');
+    } finally {
+      setCreatingInviteKey(null);
+    }
+  };
+
+  const handleCopyConsentInvite = async (url) => {
+    if (!navigator.clipboard?.writeText) {
+      showToast.error('Clipboard access is unavailable. Select the link and copy it manually.');
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      showToast.success('Consent link copied.');
+    } catch {
+      showToast.error('Could not copy the link. Select it and copy manually.');
+    }
   };
 
   if (loading) return <ZencaLoader size="sm" />;
@@ -122,6 +169,9 @@ export default function TrustedContacts() {
         </div>
       </form>
       <div className="mt-6 space-y-2">
+        <div className="flex justify-end">
+          <button type="button" onClick={loadContacts} className="text-xs text-blue-600 hover:underline">Refresh consent status</button>
+        </div>
         {contacts.map((contact) => (
           <div key={contact.id} className="bg-white dark:bg-gray-800 p-3 rounded-lg shadow flex justify-between items-center gap-3">
             <div className="min-w-0">
@@ -133,6 +183,44 @@ export default function TrustedContacts() {
                 <span>WhatsApp: {getTrustedContactChannelConsent(contact, 'whatsapp').label}</span>
               </div>
               {!isE164PhoneNumber(contact.phone) && <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">Use international E.164 format before requesting messaging consent.</p>}
+              <div className="mt-3 space-y-2 border-t border-gray-100 dark:border-gray-700 pt-2">
+                {['sms', 'whatsapp'].map((channel) => {
+                  const key = `${contact.id}:${channel}`;
+                  const consent = getTrustedContactChannelConsent(contact, channel);
+                  const invite = consentInviteLinks[key];
+                  const canCreate = isE164PhoneNumber(contact.phone) && consent.status !== 'consented';
+                  return (
+                    <div key={channel} className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <span className="font-medium text-gray-600 dark:text-gray-300">{channel.toUpperCase()}: {consent.label}</span>
+                        <button
+                          type="button"
+                          disabled={!canCreate || creatingInviteKey === key}
+                          onClick={() => handleCreateConsentInvite(contact, channel)}
+                          className="text-blue-600 hover:underline disabled:opacity-40 disabled:no-underline"
+                        >
+                          {creatingInviteKey === key ? 'Creating…' : consent.status === 'consented' ? 'Already opted in' : `Create ${channel.toUpperCase()} consent link`}
+                        </button>
+                      </div>
+                      {invite && (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <input
+                            type="text"
+                            readOnly
+                            aria-label={`${channel} consent invitation link`}
+                            value={invite.url}
+                            onFocus={(event) => event.target.select()}
+                            className="min-w-0 flex-1 rounded border border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 p-1 text-xs text-gray-600 dark:text-gray-200"
+                          />
+                          <button type="button" onClick={() => handleCopyConsentInvite(invite.url)} className="text-xs text-blue-600 hover:underline">Copy</button>
+                          <p className="w-full text-xs text-gray-500 dark:text-gray-400">Accept or decline by {new Date(invite.expires_at).toLocaleString()}. The original link remains usable for withdrawal after acceptance.</p>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+                <p className="text-xs text-gray-500 dark:text-gray-400">Share the link yourself. Zenca does not send SMS or WhatsApp messages in this phase.</p>
+              </div>
             </div>
             <div className="flex gap-3 shrink-0">
               <button type="button" onClick={() => editContact(contact)} className="text-blue-600 hover:underline text-sm">Edit</button>

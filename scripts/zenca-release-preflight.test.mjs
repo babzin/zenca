@@ -10,13 +10,13 @@ const functions = [
   "guardian-workflow", "guardian-admin", "alert-workflow", "broadcast-alert",
   "update-guardian-availability", "update-guardian-location",
   "process-notification-queue", "unregister-device", "update-device-location",
-  "chat-messages", "track-alert", "log-error", "delete-account",
+  "chat-messages", "track-alert", "log-error", "delete-account", "trusted-contact-consent",
 ];
 const envKeys = [
   "VITE_SUPABASE_URL", "VITE_SUPABASE_ANON_KEY", "VITE_FIREBASE_API_KEY",
   "VITE_FIREBASE_AUTH_DOMAIN", "VITE_FIREBASE_PROJECT_ID",
   "VITE_FIREBASE_STORAGE_BUCKET", "VITE_FIREBASE_MESSAGING_SENDER_ID",
-  "VITE_FIREBASE_APP_ID", "VITE_FIREBASE_VAPID_KEY",
+  "VITE_FIREBASE_APP_ID", "VITE_FIREBASE_VAPID_KEY", "VITE_PUBLIC_APP_URL",
 ];
 
 async function fixture(t) {
@@ -27,7 +27,7 @@ async function fixture(t) {
   await mkdir(path.join(root, "backend/supabase/setup"), { recursive: true });
   await mkdir(path.join(root, "frontend/zenca-web"), { recursive: true });
   const config = functions.map(name =>
-    `[functions.${name}]\nverify_jwt = ${name === "process-notification-queue" ? "false" : "true"}`
+    `[functions.${name}]\nverify_jwt = ${["process-notification-queue", "trusted-contact-consent"].includes(name) ? "false" : "true"}`
   ).join("\n\n");
   await writeFile(path.join(root, "backend/supabase/config.toml"), config);
   for (const name of functions) {

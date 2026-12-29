@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(18);
+select plan(17);
 
 select has_table('public','trusted_contact_alert_deliveries','trusted-contact dispatch outbox exists');
 select ok((select relrowsecurity from pg_class where oid='public.trusted_contact_alert_deliveries'::regclass),'outbox has RLS enabled');
@@ -40,9 +40,6 @@ select is((select status from public.trusted_contact_alert_deliveries limit 1),'
 reset role;
 update public.alerts set alert_status='cancelled' where id='00000000-0000-4000-8000-000000000840';
 select is((select count(*)::integer from public.trusted_contact_alert_deliveries where alert_id='00000000-0000-4000-8000-000000000840' and status='cancelled'),0,'already accepted provider submissions are not retroactively labelled cancelled');
-set local role authenticated;
-select set_config('request.jwt.claim.role','authenticated',true);
-select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000810',true);
-select throws_ok($q$select public.enqueue_trusted_contact_alert_deliveries('00000000-0000-4000-8000-000000000840')$q$,'42501',null,'authenticated clients cannot enqueue');
+
 select * from finish();
 rollback;

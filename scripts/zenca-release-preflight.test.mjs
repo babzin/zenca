@@ -10,7 +10,8 @@ const functions = [
   "guardian-workflow", "guardian-admin", "alert-workflow", "broadcast-alert",
   "update-guardian-availability", "update-guardian-location",
   "process-notification-queue", "unregister-device", "update-device-location",
-  "chat-messages", "track-alert", "log-error", "delete-account", "trusted-contact-consent",\n  "trusted-contact-channel-verification", "process-trusted-contact-dispatch", "trusted-contact-message-status",
+  "chat-messages", "track-alert", "log-error", "delete-account", "trusted-contact-consent",
+  "trusted-contact-channel-verification", "process-trusted-contact-dispatch", "trusted-contact-message-status",
 ];
 const envKeys = [
   "VITE_SUPABASE_URL", "VITE_SUPABASE_ANON_KEY", "VITE_FIREBASE_API_KEY",

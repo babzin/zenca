@@ -176,6 +176,30 @@ serve(async (req: Request) => {
         ? await queueAndDispatchNotifications(admin, supabaseUrl, alertId, 'alert_created', authData.user.id)
         : { status: 'not_attempted', queued: 0, dispatch: 'not_attempted' };
 
+      // Trusted-contact SMS/WhatsApp uses its own private outbox. Enqueueing
+      // never sends a message; eligibility is rechecked again when a worker claims.
+      let trustedContactQueue: Record<string, unknown> = {
+        status: 'not_attempted',
+        queued: 0,
+        dispatch: 'not_implemented',
+      };
+      if (validUuid(alertId)) {
+        const { data: trustedQueued, error: trustedQueueError } = await admin.rpc(
+          'enqueue_trusted_contact_alert_deliveries',
+          { p_alert_id: alertId },
+        );
+        if (trustedQueueError) {
+          console.error('Trusted-contact dispatch enqueue failed:', trustedQueueError.code);
+          trustedContactQueue = { status: 'enqueue_failed', queued: 0, dispatch: 'not_sent' };
+        } else {
+          trustedContactQueue = {
+            status: trustedQueued?.status ?? 'queued',
+            queued: Number(trustedQueued?.queued ?? 0),
+            dispatch: 'pending_provider_worker',
+          };
+        }
+      }
+
       return json(req, {
         success: true,
         alert_id: alertId,
@@ -184,6 +208,7 @@ serve(async (req: Request) => {
         idempotent_replay: data?.idempotent_replay === true,
         guardian_matching: guardianMatching,
         notification_queue: notificationQueue,
+        trusted_contact_queue: trustedContactQueue,
       });
     }
 

@@ -69,7 +69,7 @@ The repository includes an experimental Android shell under `mobile/android`. It
 
 The shortcut is disabled by default, requires explicit opt-in and only opens the SOS confirmation while Zenca is visible. It is not a background, lock-screen or force-stopped trigger. The separate **Volume-key test** screen remains local-only and never sends an alert.
 
-Trusted contacts can be managed in the app. Owners can create private, channel-specific consent links for contacts to accept, decline or later withdraw. The link proves possession, not independent phone ownership. Channel ownership verification is a separate provider-backed requirement; no OTP or SMS/WhatsApp provider is connected and no message is sent by creating or accepting a link. SMS/WhatsApp dispatch stays server-ineligible until current consent and provider-confirmed channel verification both exist. Do not treat Zenca as a replacement for local emergency services or as a dependable emergency response service until physical-device and staging acceptance is complete.
+Trusted contacts can be managed in the app. Owners can create private, channel-specific consent links for contacts to accept, decline or later withdraw. The link proves possession, not independent phone ownership. Channel ownership verification is a separate provider-backed requirement; no OTP or SMS/WhatsApp provider is connected and no message is sent by creating or accepting a link. SMS/WhatsApp dispatch is separated into a private server-side outbox (Phase 28); only current channel-specific consent and provider-confirmed verification are queued. The outbox is not yet connected to a messaging worker, so no emergency SMS/WhatsApp message is sent. Do not treat Zenca as a replacement for local emergency services or as a dependable emergency response service until physical-device and staging acceptance is complete.
 
 See:
 - [Phase 13 mobile and SOS architecture](docs/PHASE_13_NATIVE_MOBILE_SOS_ARCHITECTURE.md)
@@ -87,4 +87,4 @@ See:
 - [Phase 24 provider-backed contact verification](docs/PHASE_24_PROVIDER_BACKED_CONTACT_VERIFICATION.md)
 - [Phase 25 intelligent emergency alerts](docs/PHASE_25_INTELLIGENT_EMERGENCY_ALERTS.md)
 - [Phase 26 safety bulletin analytics](docs/PHASE_26_SAFETY_BULLETIN_ANALYTICS.md)
-- [Phase 27 production MVP release gates](docs/PHASE_27_PRODUCTION_MVP_RELEASE_GATES.md)
+- [Phase 27 production MVP release gates](docs/PHASE_27_PRODUCTION_MVP_RELEASE_GATES.md)\n- [Phase 28 trusted-contact dispatch outbox](docs/PHASE_28_TRUSTED_CONTACT_ALERT_DISPATCH_OUTBOX.md)

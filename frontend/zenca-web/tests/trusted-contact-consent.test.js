@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildConsentInviteUrl, getTrustedContactChannelConsent, isE164PhoneNumber } from '../src/services/trustedContactConsent.js';
+import { buildConsentInviteUrl, getTrustedContactChannelConsent, getTrustedContactChannelVerification, isE164PhoneNumber } from '../src/services/trustedContactConsent.js';
 
 test('recognizes E.164 international phone numbers without accepting local formats', () => {
   assert.equal(isE164PhoneNumber('+2348012345678'), true);
@@ -85,4 +85,60 @@ test('requires re-consent when the stored wording version is no longer current',
     status: 'reconsent_required',
     label: 'Re-consent required',
   });
+});
+
+test('defaults channel ownership verification to not verified', () => {
+  assert.deepEqual(getTrustedContactChannelVerification({ phone: '+2348012345678' }, 'sms'), {
+    status: 'not_verified',
+    label: 'Not verified',
+  });
+});
+
+test('shows consent as pending dispatch until channel ownership is verified', () => {
+  const contact = {
+    phone: '+2348012345678',
+    trusted_contact_channel_consents: [{
+      channel: 'sms',
+      consent_status: 'consented',
+      phone_e164_snapshot: '+2348012345678',
+      consent_version: 'v1',
+    }],
+    trusted_contact_channel_verifications: [{
+      channel: 'sms',
+      status: 'not_verified',
+    }],
+  };
+  assert.deepEqual(getTrustedContactChannelConsent(contact, 'sms'), {
+    status: 'consented',
+    label: 'Consented · phone verification pending',
+  });
+});
+
+test('displays verification expiry and number-change statuses accurately', () => {
+  const contact = {
+    trusted_contact_channel_verifications: [
+      { channel: 'sms', status: 'expired' },
+      { channel: 'whatsapp', status: 'number_changed' },
+    ],
+  };
+  assert.equal(getTrustedContactChannelVerification(contact, 'sms').label, 'Verification expired');
+  assert.equal(getTrustedContactChannelVerification(contact, 'whatsapp').label, 'Phone changed, verify again');
+});
+
+test('shows consent as verified only when provider verification is current', () => {
+  const contact = {
+    phone: '+2348012345678',
+    trusted_contact_channel_consents: [{
+      channel: 'whatsapp',
+      consent_status: 'consented',
+      phone_e164_snapshot: '+2348012345678',
+      consent_version: 'v1',
+    }],
+    trusted_contact_channel_verifications: [{
+      channel: 'whatsapp',
+      status: 'verified',
+      phone_e164_snapshot: '+2348012345678',
+    }],
+  };
+  assert.equal(getTrustedContactChannelConsent(contact, 'whatsapp').label, 'Consented · phone verified');
 });

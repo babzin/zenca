@@ -41,7 +41,7 @@ select is((select consent_status from public.trusted_contact_channel_consents wh
 select is((public.get_trusted_contact_consent_invite(current_setting('test.phase22_sms_hash'))->>'status'),'pending','valid preview is pending');
 select is(right(public.get_trusted_contact_consent_invite(current_setting('test.phase22_sms_hash'))->>'phone_masked',4),'5678','preview masks phone except final four');
 select is((public.resolve_trusted_contact_consent_invite(current_setting('test.phase22_sms_hash'),'accept','v1',repeat('a',64))->>'status'),'consented','contact accepts channel');
-select is(public.is_trusted_contact_channel_eligible('00000000-0000-4000-8000-000000000330','sms'),true,'accepted consent passes delivery guard');
+select is(public.is_trusted_contact_channel_eligible('00000000-0000-4000-8000-000000000330','sms'),false,'accepted consent still requires provider-confirmed channel verification');
 select is((public.resolve_trusted_contact_consent_invite(current_setting('test.phase22_sms_hash'),'accept','v1',repeat('a',64))->>'already_recorded'),'true','acceptance is idempotent');
 update public.trusted_contact_consent_invites set created_at=now()-interval '2 days',expires_at=now()-interval '1 day' where token_hash=current_setting('test.phase22_sms_hash');
 select is((public.get_trusted_contact_consent_invite(current_setting('test.phase22_sms_hash'))->>'can_withdraw'),'true','accepted link remains withdrawable after expiry');

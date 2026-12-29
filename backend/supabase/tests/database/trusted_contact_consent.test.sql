@@ -133,7 +133,7 @@ select is(public.is_trusted_contact_channel_eligible(
 ), false, 'pending SMS consent is never eligible for delivery');
 select is(public.is_trusted_contact_channel_eligible(
   '00000000-0000-4000-8000-000000000230', 'whatsapp'
-), true, 'evidenced, active WhatsApp consent is eligible');
+), false, 'consent alone is ineligible until channel ownership verification');
 select is(public.is_trusted_contact_channel_eligible(
   '00000000-0000-4000-8000-000000000230', 'voice'
 ), false, 'unsupported channels are never eligible');
@@ -161,7 +161,7 @@ select is(public.is_trusted_contact_channel_eligible(
 
 select is(public.is_trusted_contact_channel_eligible(
   '00000000-0000-4000-8000-000000000231', 'sms'
-), true, 'one contact consent cannot change another contact eligibility');
+), false, 'another contact consent remains blocked without channel verification');
 
 select is(public.is_trusted_contact_channel_eligible(
   '00000000-0000-4000-8000-000000000231', 'whatsapp'

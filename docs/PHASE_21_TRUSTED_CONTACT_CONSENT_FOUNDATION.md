@@ -26,7 +26,7 @@ Prepare the trusted-contact model for future emergency SMS and WhatsApp delivery
 - A consent record is not considered valid if its phone-number snapshot differs from the current contact number.
 - Withdrawn, declined, pending, missing or invalid evidence always results in delivery ineligibility.
 - The frontend cannot set a contact's consent status. A future contact-controlled confirmation flow must verify the invitation token, record the exact consent wording/version and write evidence through a trusted Edge Function.
-- The eligibility guard is server-only and is not exposed to browser clients.
+- The eligibility guard is server-only and is not exposed to browser clients. Phase 23 strengthens it to require current provider-confirmed channel ownership verification in addition to consent.
 
 ## Explicit non-goals
 
@@ -34,7 +34,7 @@ Prepare the trusted-contact model for future emergency SMS and WhatsApp delivery
 - No SMS or WhatsApp messages are sent by this phase.
 - No test message is sent to real contacts.
 - No provider credentials, business account, paid service or external delivery dependency is assumed.
-- The consent ledger does not itself verify ownership of a phone number. A future contact-controlled invitation/verification phase must complete that work before a consent record can be created.
+- The consent ledger does not itself verify ownership of a phone number. Phase 22 adds contact-controlled consent links, while Phase 23 adds a separate provider-verification gate. Neither link possession nor consent alone verifies the phone/SIM/WhatsApp account or enables dispatch.
 - FCM push delivery remains a separate existing channel and is not represented as SMS or WhatsApp consent.
 
 ## Validation

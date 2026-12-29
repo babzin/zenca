@@ -12,6 +12,23 @@ export function isE164PhoneNumber(phone) {
   return typeof phone === 'string' && E164_PATTERN.test(phone.trim());
 }
 
+export function getTrustedContactChannelVerification(contact, channel) {
+  const record = contact?.trusted_contact_channel_verifications?.find(
+    (item) => item.channel === channel,
+  );
+  if (!record) return { status: 'not_verified', label: 'Not verified' };
+  const labels = {
+    verified: 'Verified',
+    expired: 'Verification expired',
+    number_changed: 'Phone changed, verify again',
+    not_verified: 'Not verified',
+  };
+  return {
+    status: record.status || 'not_verified',
+    label: labels[record.status] || 'Unknown',
+  };
+}
+
 export function getTrustedContactChannelConsent(contact, channel) {
   const record = contact?.trusted_contact_channel_consents?.find(
     (item) => item.channel === channel
@@ -28,9 +45,16 @@ export function getTrustedContactChannelConsent(contact, channel) {
     return { status: 'reconsent_required', label: 'Re-consent required' };
   }
 
+  const verification = getTrustedContactChannelVerification(contact, channel);
+  let label = STATUS_LABELS[record.consent_status] || 'Unknown';
+  if (record.consent_status === 'consented') {
+    label = verification.status === 'verified'
+      ? 'Consented · phone verified'
+      : 'Consented · phone verification pending';
+  }
   return {
     status: record.consent_status,
-    label: STATUS_LABELS[record.consent_status] || 'Unknown',
+    label,
   };
 }
 

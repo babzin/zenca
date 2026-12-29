@@ -1,9 +1,13 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(14);
+select plan(22);
 
 select has_table('public','trusted_contact_provider_status_events','private provider callback ledger exists');
+select has_table('public','trusted_contact_dispatch_worker_runs','private aggregate worker run ledger exists');
+select ok(not has_table_privilege('authenticated','public.trusted_contact_dispatch_worker_runs','SELECT'),'clients cannot read worker run ledger');
+select ok(not has_function_privilege('authenticated','public.record_trusted_contact_dispatch_worker_run(timestamptz,integer,integer,integer,integer,integer,integer,text)','EXECUTE'),'clients cannot write worker metrics');
+select ok(not has_function_privilege('authenticated','public.get_trusted_contact_dispatch_health()','EXECUTE'),'clients cannot read worker health metrics');
 select ok(not has_table_privilege('authenticated','public.trusted_contact_provider_status_events','SELECT'),'clients cannot read provider callback ledger');
 select ok(not has_function_privilege('authenticated','public.record_trusted_contact_alert_delivery_status(text,text,text)','EXECUTE'),'clients cannot forge provider status callbacks');
 
@@ -48,6 +52,11 @@ select is(public.record_trusted_contact_alert_delivery_status(repeat('f',64),'un
 select is((select status from public.trusted_contact_alert_deliveries where channel='whatsapp' and alert_id='00000000-0000-4000-8000-000000000863'),'failed','WhatsApp undelivered receipt is not reported as delivered');
 select is(public.record_trusted_contact_alert_delivery_status(repeat('f',64),'delivered',null),true,'out-of-order callback is accepted idempotently');
 select is((select status from public.trusted_contact_alert_deliveries where channel='whatsapp' and alert_id='00000000-0000-4000-8000-000000000863'),'failed','terminal undelivered status cannot be overwritten by a later callback');
+
+select is(public.record_trusted_contact_dispatch_worker_run(now(),2,1,1,0,0,0,null),1::bigint,'service worker can persist aggregate run metrics');
+select ok((public.get_trusted_contact_dispatch_health()->>'pending_due') is not null,'health summary includes due queue depth');
+select ok((public.get_trusted_contact_dispatch_health()->>'failed_last_24h') is not null,'health summary includes recent terminal failures');
+select is((public.get_trusted_contact_dispatch_health()->>'needs_attention')::boolean,true,'recent terminal delivery failures trigger operator attention');
 
 select * from finish();
 rollback;

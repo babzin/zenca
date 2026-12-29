@@ -58,6 +58,9 @@ jobs:
       - name: Test trusted contact consent presentation
         run: npm run test:trusted-contact-consent
 
+      - name: Test trusted-contact dispatch dashboard health states
+        run: npm run test:admin-dispatch-health
+
   database-migration-tests:
     runs-on: ubuntu-latest
     steps:

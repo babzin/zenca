@@ -95,3 +95,4 @@ See:
 - [Phase 33 staging deployment automation and target isolation](docs/PHASE_33_STAGING_DEPLOYMENT_AND_TARGET_ISOLATION.md)
 - [Phase 34 backup, restore, rollback and incident readiness](docs/PHASE_34_BACKUP_RESTORE_ROLLBACK_AND_INCIDENT_READINESS.md)
 - [Phase 35 WhatsApp read-receipt callback compatibility](docs/PHASE_35_WHATSAPP_READ_RECEIPT_CALLBACK_COMPATIBILITY.md)
+- [Phase 36 production-readiness audit](docs/PHASE_36_PRODUCTION_READINESS_AUDIT.md)

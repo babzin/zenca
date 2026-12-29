@@ -3,7 +3,7 @@ create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 select plan(7);
 
-select has_function('public','get_trusted_contact_channel_verification_target','text','private verification target RPC exists');
+select ok(to_regprocedure('public.get_trusted_contact_channel_verification_target(text)') is not null,'private verification target RPC exists');
 select ok(not has_function_privilege('anon','public.get_trusted_contact_channel_verification_target(text)','EXECUTE'),'anonymous users cannot call private target RPC');
 select ok(not has_function_privilege('authenticated','public.get_trusted_contact_channel_verification_target(text)','EXECUTE'),'authenticated users cannot call private target RPC');
 select ok(has_function_privilege('service_role','public.get_trusted_contact_channel_verification_target(text)','EXECUTE'),'service role can call private target RPC');

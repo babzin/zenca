@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(18);
+select plan(20);
 
 select has_table('public', 'safety_bulletins', 'source-backed safety bulletins have a dedicated table');
 select has_column('public', 'safety_bulletins', 'source_url', 'bulletins retain a source URL');
@@ -51,6 +51,18 @@ select is(
   )->>'status', 'published', 'platform administrator can publish a source-backed draft'
 );
 
+insert into public.citizen_devices(device_uuid, user_id, platform)
+values ('00000000-0000-4000-8000-000000000252', '00000000-0000-4000-8000-000000000251', 'web');
+insert into public.device_tokens(user_id, device_uuid, fcm_token, platform, last_location, last_location_updated_at)
+values (
+  '00000000-0000-4000-8000-000000000251',
+  '00000000-0000-4000-8000-000000000252',
+  'phase25-test-device-token-000000000000000000000000',
+  'web',
+  extensions.st_setsrid(extensions.st_makepoint(3.3792, 6.5244), 4326)::extensions.geography,
+  now()
+);
+
 reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.role', 'authenticated', true);
@@ -67,6 +79,20 @@ select is(
   (public.enqueue_safety_bulletin_notifications(
     (select id from public.safety_bulletins where title = 'Demonstration road closure')
   )->>'queued')::integer,
-  0, 'notification enqueue is safe when no eligible registered devices exist'
+  1, 'notification is queued for a registered device with fresh location inside the radius'
+);
+select is(
+  public.withdraw_safety_bulletin(
+    (select id from public.safety_bulletins where title = 'Demonstration road closure'),
+    '00000000-0000-4000-8000-000000000251',
+    'Source update'
+  )->>'status',
+  'withdrawn', 'platform administrator can withdraw a published bulletin'
+);
+select is(
+  (select status from public.notification_deliveries
+   where event_type = 'safety_bulletin'
+     and data->>'bulletin_id' = (select id::text from public.safety_bulletins where title = 'Demonstration road closure')),
+  'cancelled', 'withdrawal cancels queued notifications before dispatch'
 );
 rollback;

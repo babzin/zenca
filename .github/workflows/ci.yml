@@ -147,6 +147,10 @@ jobs:
       - name: Test staging evidence validation and Go/No-Go rules
         run: node --test scripts/zenca-staging-evidence-check.test.mjs
 
+      - name: Test fail-closed staging provider configuration checks
+        run: node --test scripts/zenca-staging-config-check.test.mjs
+
+
   native-android:
     runs-on: ubuntu-latest
     defaults:

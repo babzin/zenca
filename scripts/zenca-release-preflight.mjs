@@ -9,6 +9,7 @@ const REQUIRED_FUNCTIONS = [
   "update-guardian-availability", "update-guardian-location",
   "process-notification-queue", "unregister-device", "update-device-location",
   "chat-messages", "track-alert", "log-error", "delete-account", "trusted-contact-consent",
+  "trusted-contact-channel-verification", "process-trusted-contact-dispatch", "trusted-contact-message-status",
 ];
 const REQUIRED_FRONTEND_KEYS = [
   "VITE_SUPABASE_URL", "VITE_SUPABASE_ANON_KEY", "VITE_FIREBASE_API_KEY",
@@ -38,7 +39,7 @@ export async function runChecks(root) {
     if (!match) continue;
     const jwt = match[1].match(/^\s*verify_jwt\s*=\s*(true|false)\s*$/m)?.[1];
     check(Boolean(jwt), `Missing verify_jwt setting: ${name}`);
-    check(["process-notification-queue", "trusted-contact-consent"].includes(name) ? jwt === "false" : jwt === "true",
+    check(["process-notification-queue", "trusted-contact-consent", "trusted-contact-channel-verification", "process-trusted-contact-dispatch", "trusted-contact-message-status"].includes(name) ? jwt === "false" : jwt === "true",
       `Unexpected verify_jwt setting for ${name}`);
     check(await exists(path.join(root, `backend/supabase/functions/${name}/index.ts`)),
       `Missing Edge Function source: ${name}`);
@@ -63,6 +64,30 @@ export async function runChecks(root) {
     "Worker cron SQL must retain safe placeholders, not committed project credentials");
   check(workerCron.includes("'* * * * *'"), "Notification worker must be scheduled every minute");
 
+  const trustedContactCron = await read("backend/supabase/setup/trusted_contact_dispatch_cron.sql").catch(() => "");
+  check(trustedContactCron.includes("zenca-trusted-contact-dispatch-worker"),
+    "Trusted-contact dispatch cron setup is missing");
+  check(trustedContactCron.includes("TRUSTED_CONTACT_WORKER_SECRET")
+    && trustedContactCron.includes("<PROJECT_REF>")
+    && trustedContactCron.includes("<SUPABASE_ANON_OR_PUBLISHABLE_KEY>"),
+  "Trusted-contact cron must retain safe staging placeholders and worker secret instructions");
+  check(trustedContactCron.includes("'* * * * *'")
+    && trustedContactCron.includes("extensions.hmac"),
+  "Trusted-contact cron must use the one-minute signed worker request");
+
+  const backendEnv = await read("backend/supabase/.env.example").catch(() => "");
+  for (const key of [
+    "SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "TRUSTED_CONTACT_WORKER_SECRET",
+    "TWILIO_ACCOUNT_SID", "TWILIO_API_KEY_SID", "TWILIO_API_KEY_SECRET",
+    "TWILIO_SMS_FROM", "TWILIO_WHATSAPP_FROM", "TWILIO_WHATSAPP_CONTENT_SID",
+    "TWILIO_STATUS_CALLBACK_URL", "TWILIO_AUTH_TOKEN",
+  ]) {
+    check(new RegExp(`^\\s*${key}=`, "m").test(backendEnv),
+      `Missing server-side environment variable template: ${key}`);
+  }
+  check(!/-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/.test(backendEnv),
+    "Backend environment template contains a private-key marker");
+
   const retentionCron = await read("backend/supabase/setup/privacy_retention_cron.sql").catch(() => "");
   check(retentionCron.includes("zenca-privacy-retention"), "Privacy retention cron setup is missing");
   check(retentionCron.includes("public.purge_expired_data()"), "Retention cron must call the database purge routine");
@@ -78,6 +103,7 @@ export async function runChecks(root) {
   const report = {
     migrations: migrations.length,
     edgeFunctions: REQUIRED_FUNCTIONS.length,
+    trustedContactCronConfigured: trustedContactCron.includes("zenca-trusted-contact-dispatch-worker"),
     frontendEnvironmentKeys: REQUIRED_FRONTEND_KEYS.length,
     checks: errors.length === 0 ? "passed" : "failed",
     errors,

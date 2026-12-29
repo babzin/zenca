@@ -2,7 +2,7 @@
 -- Run once in Supabase SQL Editor after enabling pg_cron, pg_net and Vault.
 -- Set the same TRUSTED_CONTACT_WORKER_SECRET in Edge Function secrets.
 create extension if not exists pg_cron;
-create extension if not exists pg_net with schema extensions;
+create extension if not exists pg_net;
 select vault.create_secret('https://<PROJECT_REF>.supabase.co/functions/v1/process-trusted-contact-dispatch','zenca_trusted_contact_worker_url');
 select vault.create_secret('<TRUSTED_CONTACT_WORKER_SECRET>','zenca_trusted_contact_worker_secret');
 select vault.create_secret('<SUPABASE_ANON_OR_PUBLISHABLE_KEY>','zenca_trusted_contact_worker_apikey');

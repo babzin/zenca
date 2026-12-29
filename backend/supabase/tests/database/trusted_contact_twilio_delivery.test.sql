@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(22);
+select plan(20);
 
 select has_table('public','trusted_contact_provider_status_events','private provider callback ledger exists');
 select has_table('public','trusted_contact_dispatch_worker_runs','private aggregate worker run ledger exists');
@@ -56,7 +56,7 @@ select is((select status from public.trusted_contact_alert_deliveries where chan
 select is(public.record_trusted_contact_dispatch_worker_run(now(),2,1,1,0,0,0,null),1::bigint,'service worker can persist aggregate run metrics');
 select ok((public.get_trusted_contact_dispatch_health()->>'pending_due') is not null,'health summary includes due queue depth');
 select ok((public.get_trusted_contact_dispatch_health()->>'failed_last_24h') is not null,'health summary includes recent terminal failures');
-select is((public.get_trusted_contact_dispatch_health()->>'needs_attention')::boolean,false,'healthy recent run with no stuck rows does not trigger attention');
+select is((public.get_trusted_contact_dispatch_health()->>'needs_attention')::boolean,true,'recent terminal delivery failures trigger operator attention');
 
 select * from finish();
 rollback;

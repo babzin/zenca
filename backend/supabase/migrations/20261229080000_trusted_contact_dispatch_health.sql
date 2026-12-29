@@ -38,7 +38,6 @@ begin
     or (p_error_code is not null and p_error_code !~ '^[A-Z0-9_]{1,48}$') then
     raise exception 'Invalid worker run metrics' using errcode = '22023';
   end if;
-  delete from public.trusted_contact_dispatch_worker_runs where completed_at < now() - interval '30 days';
   insert into public.trusted_contact_dispatch_worker_runs(
     started_at, claimed, accepted, retried, failed, cancelled, update_failures, error_code
   ) values (
@@ -74,7 +73,7 @@ begin
   from public.trusted_contact_alert_deliveries;
   select completed_at, error_code into v_last_run_at, v_last_run_error
   from public.trusted_contact_dispatch_worker_runs order by completed_at desc limit 1;
-  v_attention := v_overdue_pending > 0 or v_accepted_without_receipt > 0
+  v_attention := v_overdue_pending > 0 or v_failed_24h > 0 or v_accepted_without_receipt > 0
     or v_stale_leases > 0 or v_last_run_error is not null
     or v_last_run_at is null or v_last_run_at < now() - interval '3 minutes';
   return jsonb_build_object(

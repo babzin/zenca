@@ -29,3 +29,11 @@ export function isApprovedVerificationResponse(value: unknown): value is { statu
     && typeof response.sid === 'string'
     && /^VE[a-f0-9]{32}$/i.test(response.sid);
 }
+
+export function isPendingVerificationResponse(value: unknown): value is { status: 'pending'; sid: string } {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const response = value as Record<string, unknown>;
+  return response.status === 'pending'
+    && typeof response.sid === 'string'
+    && /^VE[a-f0-9]{32}$/i.test(response.sid);
+}

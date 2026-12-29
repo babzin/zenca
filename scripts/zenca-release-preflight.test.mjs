@@ -10,7 +10,7 @@ const functions = [
   "guardian-workflow", "guardian-admin", "alert-workflow", "broadcast-alert",
   "update-guardian-availability", "update-guardian-location",
   "process-notification-queue", "unregister-device", "update-device-location",
-  "chat-messages", "track-alert", "log-error", "delete-account", "trusted-contact-consent",
+  "chat-messages", "track-alert", "log-error", "delete-account", "trusted-contact-consent",\n  "trusted-contact-channel-verification", "process-trusted-contact-dispatch", "trusted-contact-message-status",
 ];
 const envKeys = [
   "VITE_SUPABASE_URL", "VITE_SUPABASE_ANON_KEY", "VITE_FIREBASE_API_KEY",
@@ -27,7 +27,7 @@ async function fixture(t) {
   await mkdir(path.join(root, "backend/supabase/setup"), { recursive: true });
   await mkdir(path.join(root, "frontend/zenca-web"), { recursive: true });
   const config = functions.map(name =>
-    `[functions.${name}]\nverify_jwt = ${["process-notification-queue", "trusted-contact-consent"].includes(name) ? "false" : "true"}`
+    `[functions.${name}]\nverify_jwt = ${["process-notification-queue", "trusted-contact-consent", "trusted-contact-channel-verification", "process-trusted-contact-dispatch", "trusted-contact-message-status"].includes(name) ? "false" : "true"}`
   ).join("\n\n");
   await writeFile(path.join(root, "backend/supabase/config.toml"), config);
   for (const name of functions) {
@@ -40,6 +40,16 @@ async function fixture(t) {
   await writeFile(path.join(root, "backend/supabase/setup/notification_worker_cron.sql"), [
     "zenca-notification-worker", "NOTIFICATION_WORKER_SECRET", "<PROJECT_REF>",
     "<SUPABASE_ANON_OR_PUBLISHABLE_KEY>", "'* * * * *'",
+  ].join("\n"));
+  await writeFile(path.join(root, "backend/supabase/setup/trusted_contact_dispatch_cron.sql"), [
+    "zenca-trusted-contact-dispatch-worker", "TRUSTED_CONTACT_WORKER_SECRET",
+    "<PROJECT_REF>", "<SUPABASE_ANON_OR_PUBLISHABLE_KEY>", "'* * * * *'", "extensions.hmac",
+  ].join("\n"));
+  await writeFile(path.join(root, "backend/supabase/.env.example"), [
+    "SUPABASE_URL=", "SUPABASE_SERVICE_ROLE_KEY=", "TRUSTED_CONTACT_WORKER_SECRET=",
+    "TWILIO_ACCOUNT_SID=", "TWILIO_API_KEY_SID=", "TWILIO_API_KEY_SECRET=",
+    "TWILIO_SMS_FROM=", "TWILIO_WHATSAPP_FROM=", "TWILIO_WHATSAPP_CONTENT_SID=",
+    "TWILIO_STATUS_CALLBACK_URL=", "TWILIO_AUTH_TOKEN=",
   ].join("\n"));
   await writeFile(path.join(root, "backend/supabase/setup/privacy_retention_cron.sql"), [
     "zenca-privacy-retention", "public.purge_expired_data()", "'17 3 * * *'",

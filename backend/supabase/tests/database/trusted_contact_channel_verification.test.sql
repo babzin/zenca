@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(16);
+select plan(22);
 
 select has_table('public','trusted_contact_channel_verifications','verification evidence table exists');
 select ok((select relrowsecurity from pg_class where oid='public.trusted_contact_channel_verifications'::regclass),'verification evidence table has RLS');

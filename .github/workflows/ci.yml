@@ -150,6 +150,9 @@ jobs:
       - name: Test fail-closed staging provider configuration checks
         run: node --test scripts/zenca-staging-config-check.test.mjs
 
+      - name: Test exact staging project identity guard
+        run: node --test scripts/zenca-staging-target-check.test.mjs
+
 
   native-android:
     runs-on: ubuntu-latest

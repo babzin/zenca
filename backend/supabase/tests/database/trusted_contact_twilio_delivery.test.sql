@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(20);
+select plan(22);
 
 select has_table('public','trusted_contact_provider_status_events','private provider callback ledger exists');
 select has_table('public','trusted_contact_dispatch_worker_runs','private aggregate worker run ledger exists');

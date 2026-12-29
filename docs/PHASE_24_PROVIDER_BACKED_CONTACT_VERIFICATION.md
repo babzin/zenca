@@ -14,10 +14,10 @@
 
 ## Configuration
 
-Set these secrets in the Supabase Edge Function environment, never in frontend variables or source control:
+Set these secrets in the Supabase Edge Function environment, never in frontend variables or source control. Prefer scoped API key credentials over the account-wide auth token:
 
-- `TWILIO_ACCOUNT_SID` — Twilio account SID.
-- `TWILIO_AUTH_TOKEN` — Twilio account auth token.
+- `TWILIO_API_KEY_SID` — Twilio API key SID (`SK...`), provisioned with the least privileges available for Verify.
+- `TWILIO_API_KEY_SECRET` — corresponding API key secret.
 - `TWILIO_VERIFY_SERVICE_SID` — Twilio Verify service SID.
 - Existing `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` — server-side Supabase values.
 

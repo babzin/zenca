@@ -12,7 +12,15 @@ const requiredIds = [
   "contact-consent-and-withdrawal",
   "account-deletion",
   "degraded-state-and-recovery",
+  "android-physical-device-sos",
+  "push-delivery-on-device",
+  "trusted-contact-sms-whatsapp-dispatch",
+  "safety-bulletin-lifecycle",
+  "backup-restore-and-rollback",
+  "monitoring-and-incident-response",
 ];
+
+const nonCriticalIds = new Set(["degraded-state-and-recovery"]);
 
 function packet() {
   return {
@@ -31,9 +39,9 @@ function packet() {
       supabase_ref: "zenca-staging-123",
       firebase_project_id: "zenca-staging",
     },
-    checks: requiredIds.map((id, index) => ({
+    checks: requiredIds.map((id) => ({
       id,
-      critical: index !== requiredIds.length - 1,
+      critical: !nonCriticalIds.has(id),
       status: "pass",
       evidence_ref: `test:evidence/${id}`,
       note: "",
@@ -89,7 +97,7 @@ test("rejects duplicate, unknown checks and altered critical classification", ()
   assert.ok(result.errors.some(error => error.includes("Unknown check id")));
 });
 
-test("rejects malformed packet shapes without throwing", () => {
+test("malformed packet shapes are rejected without throwing", () => {
   for (const value of [null, [], "packet", { schema_version: 1, checks: [null] }]) {
     assert.equal(validateEvidence(value).valid, false);
   }
@@ -115,4 +123,24 @@ test("public launch requires defects to be resolved or formally accepted", () =>
   value.defects = [{ id: "BUG-1", severity: "low", owner: "Maintainer", status: "open" }];
   const result = validateEvidence(value);
   assert.ok(result.errors.some(error => error.includes("defect")));
+});
+
+test("requires physical-device, contact dispatch, bulletin and recovery evidence", () => {
+  const value = packet();
+  value.checks = value.checks.filter((item) =>
+    !["android-physical-device-sos", "trusted-contact-sms-whatsapp-dispatch",
+      "safety-bulletin-lifecycle", "backup-restore-and-rollback"].includes(item.id));
+  const result = validateEvidence(value);
+  for (const id of ["android-physical-device-sos", "trusted-contact-sms-whatsapp-dispatch",
+    "safety-bulletin-lifecycle", "backup-restore-and-rollback"]) {
+    assert.ok(result.errors.some(error => error.includes(`Missing required staging check: ${id}`)));
+  }
+});
+
+test("provider dispatch cannot be marked passed using an evidence URL with credential query parameters", () => {
+  const value = packet();
+  const item = value.checks.find(check => check.id === "trusted-contact-sms-whatsapp-dispatch");
+  item.evidence_ref = "https://example.test/evidence?access_token=secret";
+  const result = validateEvidence(value);
+  assert.ok(result.errors.some(error => error.includes("safe evidence reference")));
 });

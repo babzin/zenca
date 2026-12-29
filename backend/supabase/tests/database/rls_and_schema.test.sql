@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(46);
+select plan(47);
 
 select has_table('public', 'citizen_devices', 'citizen device ownership table exists');
 select has_table('public', 'device_tokens', 'private push token table exists');
@@ -54,6 +54,15 @@ select ok((
       'audit_logs', 'error_logs', 'guardian_invites'
     ])
 ), 'RLS is enabled on all 15 application and operational tables');
+
+select ok(not exists (
+  select 1
+  from pg_class c
+  where c.relnamespace = 'public'::regnamespace
+    and c.relkind in ('r', 'p')
+    and not c.relispartition
+    and c.relrowsecurity = false
+), 'every public application table, including future tables, has RLS enabled');
 
 select ok(has_function_privilege('authenticated',
   'public.nearby_alerts(double precision,double precision,double precision,integer,integer)', 'EXECUTE'),

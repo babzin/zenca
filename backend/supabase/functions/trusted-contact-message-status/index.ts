@@ -1,6 +1,10 @@
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.112.2';
-import { sha256Hex, isTwilioMessageSid } from '../_shared/trustedContactMessaging.ts';
+import {
+  sha256Hex,
+  isTwilioMessageSid,
+  normalizeTwilioMessageStatus,
+} from '../_shared/trustedContactMessaging.ts';
 import { validateTwilioWebhookSignature } from '../_shared/twilioWebhookSignature.ts';
 
 serve(async (req: Request) => {
@@ -26,8 +30,8 @@ serve(async (req: Request) => {
     }
     if (params.get('AccountSid') !== expectedAccountSid) return new Response('Forbidden', { status: 403 });
     const sid = params.get('MessageSid');
-    const status = params.get('MessageStatus');
-    if (!isTwilioMessageSid(sid) || !status || !['queued', 'sending', 'sent', 'delivered', 'failed', 'undelivered'].includes(status)) {
+    const status = normalizeTwilioMessageStatus(params.get('MessageStatus'));
+    if (!isTwilioMessageSid(sid) || !status) {
       return new Response('Invalid callback', { status: 400 });
     }
     const providerError = params.get('ErrorCode');

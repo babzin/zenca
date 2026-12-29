@@ -1,6 +1,7 @@
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.112.2';
 import { invokeNotificationWorker } from '../_shared/notificationWorker.ts';
+import { invokeTrustedContactMessagingWorker } from '../_shared/trustedContactMessagingWorker.ts';
 import { corsHeadersFor } from '../_shared/cors.ts';
 
 function json(req: Request, body: Record<string, unknown>, status = 200) {
@@ -176,12 +177,12 @@ serve(async (req: Request) => {
         ? await queueAndDispatchNotifications(admin, supabaseUrl, alertId, 'alert_created', authData.user.id)
         : { status: 'not_attempted', queued: 0, dispatch: 'not_attempted' };
 
-      // Trusted-contact SMS/WhatsApp uses its own private outbox. Enqueueing
-      // never sends a message; eligibility is rechecked again when a worker claims.
+      // Queue and attempt provider delivery separately from registered-device FCM.
+      // The worker rechecks eligibility at claim and immediately before completion.
       let trustedContactQueue: Record<string, unknown> = {
         status: 'not_attempted',
         queued: 0,
-        dispatch: 'not_implemented',
+        dispatch: 'not_attempted',
       };
       if (validUuid(alertId)) {
         const { data: trustedQueued, error: trustedQueueError } = await admin.rpc(
@@ -192,11 +193,23 @@ serve(async (req: Request) => {
           console.error('Trusted-contact dispatch enqueue failed:', trustedQueueError.code);
           trustedContactQueue = { status: 'enqueue_failed', queued: 0, dispatch: 'not_sent' };
         } else {
-          trustedContactQueue = {
-            status: trustedQueued?.status ?? 'queued',
-            queued: Number(trustedQueued?.queued ?? 0),
-            dispatch: 'pending_provider_worker',
-          };
+          const queuedCount = Number(trustedQueued?.queued ?? 0);
+          if (queuedCount === 0) {
+            trustedContactQueue = { status: trustedQueued?.status ?? 'queued', queued: 0, dispatch: 'no_eligible_contacts' };
+          } else {
+            const dispatchResult = await invokeTrustedContactMessagingWorker(supabaseUrl, 50);
+            trustedContactQueue = dispatchResult.ok
+              ? {
+                status: 'queued',
+                queued: queuedCount,
+                dispatch: 'worker_invoked',
+                processed: Number(dispatchResult.data?.claimed ?? 0),
+                accepted: Number(dispatchResult.data?.accepted ?? 0),
+                retried: Number(dispatchResult.data?.retried ?? 0),
+                failed: Number(dispatchResult.data?.failed ?? 0),
+              }
+              : { status: 'queued', queued: queuedCount, dispatch: 'pending_worker' };
+          }
         }
       }
 

@@ -46,3 +46,19 @@ export const submitTrustedContactConsentDecision = async (token, action) => {
 
   return data;
 };
+
+export const submitTrustedContactChannelVerification = async (token, action, code) => {
+  if (typeof token !== 'string' || !/^[0-9a-f]{64}$/i.test(token)
+    || !['start', 'check'].includes(action)
+    || (action === 'check' && (typeof code !== 'string' || !/^\d{4,10}$/.test(code)))) {
+    throw new Error('Invalid phone verification request.');
+  }
+
+  const body = { token, action };
+  if (action === 'check') body.code = code;
+
+  const { data, error } = await supabase.functions.invoke('trusted-contact-channel-verification', { body });
+  if (error) throw new Error(data?.error || 'Phone verification is temporarily unavailable.');
+  if (data?.success !== true) throw new Error(data?.error || 'Phone verification could not be completed.');
+  return data;
+};

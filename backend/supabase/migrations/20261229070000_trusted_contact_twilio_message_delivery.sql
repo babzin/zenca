@@ -3,6 +3,8 @@
 -- Twilio message SIDs are stored; message bodies and precise coordinates are not.
 
 alter table public.trusted_contact_alert_deliveries
+  drop constraint if exists trusted_contact_alert_delivery_timestamps;
+alter table public.trusted_contact_alert_deliveries
   drop constraint if exists trusted_contact_alert_deliveries_timestamps;
 alter table public.trusted_contact_alert_deliveries
   add constraint trusted_contact_alert_deliveries_timestamps

@@ -113,6 +113,8 @@ jobs:
           deno check backend/supabase/functions/log-error/index.ts
           deno check backend/supabase/functions/delete-account/index.ts
           deno check backend/supabase/functions/trusted-contact-consent/index.ts
+          deno check backend/supabase/functions/trusted-contact-channel-verification/index.ts
+          deno test backend/supabase/functions/_shared/trustedContactChannelVerification.test.ts
           deno test backend/supabase/functions/_shared/trustedContactConsent.test.ts
           deno test backend/supabase/functions/_shared/notificationWorkerAuth.test.ts
           deno test backend/supabase/functions/_shared/privacy.test.ts

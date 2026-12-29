@@ -73,6 +73,15 @@ export function isTwilioMessageSid(value: unknown): value is string {
   return typeof value === 'string' && /^SM[a-f0-9]{32}$/i.test(value);
 }
 
+export type NormalizedTwilioStatus = 'queued' | 'sending' | 'sent' | 'delivered' | 'failed' | 'undelivered';
+
+export function normalizeTwilioMessageStatus(value: unknown): NormalizedTwilioStatus | null {
+  if (value === 'read') return 'delivered';
+  if (value === 'queued' || value === 'sending' || value === 'sent'
+    || value === 'delivered' || value === 'failed' || value === 'undelivered') return value;
+  return null;
+}
+
 export function twilioFailure(errorCode: unknown, status: number): { code: string; permanent: boolean } {
   const code = typeof errorCode === 'number' || (typeof errorCode === 'string' && /^\d{1,6}$/.test(errorCode))
     ? String(errorCode)

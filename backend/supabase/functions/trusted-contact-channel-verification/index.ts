@@ -135,7 +135,7 @@ serve(async (req: Request) => {
 
     const providerResult = await callTwilio(accountSid, authToken, verifyServiceSid, 'VerificationCheck', {
       To: target.phone_e164_snapshot,
-      Code: body.code,
+      Code: body.code as string,
     });
     if (!isApprovedVerificationResponse(providerResult)) {
       return response(req, { success: false, status: 'not_verified', error: 'The code is invalid, expired or not approved.' }, 400);

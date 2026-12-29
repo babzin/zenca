@@ -18,6 +18,8 @@ const initialForm = {
   source_url: '',
   source_published_at: '',
   area_label: '',
+  latitude: '',
+  longitude: '',
   radius_m: 5000,
   expires_at: '',
 };
@@ -59,6 +61,15 @@ export default function SafetyBulletins() {
   useEffect(() => { void refresh(); }, [refresh]);
 
   useEffect(() => {
+    if (!position) return;
+    setForm((current) => ({
+      ...current,
+      latitude: current.latitude || String(position.lat),
+      longitude: current.longitude || String(position.lng),
+    }));
+  }, [position]);
+
+  useEffect(() => {
     let active = true;
     checkSafetyBulletinPublisher()
       .then((allowed) => { if (active) setPublisher(allowed); })
@@ -70,16 +81,19 @@ export default function SafetyBulletins() {
 
   const submit = async (event) => {
     event.preventDefault();
-    if (!position) {
-      showToast.error('Enable location to target the bulletin to the correct area.');
+    const latitude = Number(form.latitude);
+    const longitude = Number(form.longitude);
+    if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90
+      || !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+      showToast.error('Enter valid latitude and longitude for the affected area.');
       return;
     }
     setSaving(true);
     try {
       const result = await createAndPublishSafetyBulletin({
         ...form,
-        latitude: position.lat,
-        longitude: position.lng,
+        latitude,
+        longitude,
         radius_m: Number(form.radius_m),
         source_published_at: new Date(form.source_published_at).toISOString(),
         expires_at: new Date(form.expires_at).toISOString(),
@@ -163,6 +177,12 @@ export default function SafetyBulletins() {
             <label className="text-sm">Area label
               <input name="area_label" required minLength={2} maxLength={120} value={form.area_label} onChange={update} placeholder="Neighbourhood / district" className="mt-1 w-full rounded border p-2 dark:bg-gray-700" />
             </label>
+            <label className="text-sm">Affected area latitude
+              <input name="latitude" type="number" required min="-90" max="90" step="any" value={form.latitude} onChange={update} className="mt-1 w-full rounded border p-2 dark:bg-gray-700" />
+            </label>
+            <label className="text-sm">Affected area longitude
+              <input name="longitude" type="number" required min="-180" max="180" step="any" value={form.longitude} onChange={update} className="mt-1 w-full rounded border p-2 dark:bg-gray-700" />
+            </label>
             <label className="text-sm">Notification radius
               <select name="radius_m" value={form.radius_m} onChange={update} className="mt-1 w-full rounded border p-2 dark:bg-gray-700">
                 <option value={1000}>1 km</option><option value={5000}>5 km</option>
@@ -174,9 +194,9 @@ export default function SafetyBulletins() {
               <input name="expires_at" type="datetime-local" required min={dateTimeLocalAfter(1)} max={dateTimeLocalAfter(24 * 7)} value={form.expires_at} onChange={update} className="mt-1 w-full rounded border p-2 dark:bg-gray-700" />
             </label>
             <div className="md:col-span-2 text-xs text-gray-500 dark:text-gray-400">
-              Target centre is your current GPS position. Confirm it is the correct point for the selected area before publishing.
+              Coordinates are prefilled from your GPS when available. Set the point at the affected area, not your current position, before publishing.
             </div>
-            <button type="submit" disabled={saving || !position} className="rounded bg-primary px-4 py-2 font-semibold text-white disabled:opacity-50 md:col-span-2">
+            <button type="submit" disabled={saving} className="rounded bg-primary px-4 py-2 font-semibold text-white disabled:opacity-50 md:col-span-2">
               {saving ? 'Publishing…' : 'Create and publish bulletin'}
             </button>
           </form>

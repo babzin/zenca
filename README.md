@@ -84,3 +84,4 @@ See:
 - [Phase 21 trusted-contact consent foundation](docs/PHASE_21_TRUSTED_CONTACT_CONSENT_FOUNDATION.md)
 - [Phase 22 contact-controlled consent](docs/PHASE_22_CONTACT_CONTROLLED_CONSENT.md)\n- [Phase 23 contact channel verification gate](docs/PHASE_23_CONTACT_CHANNEL_VERIFICATION_GATE.md)
 - [Phase 24 provider-backed contact verification](docs/PHASE_24_PROVIDER_BACKED_CONTACT_VERIFICATION.md)
+- [Phase 25 intelligent emergency alerts](docs/PHASE_25_INTELLIGENT_EMERGENCY_ALERTS.md)

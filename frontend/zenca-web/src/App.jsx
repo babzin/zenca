@@ -13,6 +13,7 @@ import AlertDetail from './pages/AlertDetail';
 import GuardianApplication from './pages/GuardianApplication';
 import TrustedContacts from './pages/TrustedContacts';
 import TrustedContactConsent from './pages/TrustedContactConsent';
+import SafetyBulletins from './pages/SafetyBulletins';
 import Settings from './pages/Settings';
 import AgencySubscriptionScreen from './pages/AgencySubscriptionScreen';
 import ProtectedRoute from './components/ProtectedRoute';
@@ -75,6 +76,7 @@ export default function App() {
             <Route path="/" element={<Navigate to="/citizen" replace />} />
             <Route element={<Layout />}>
               <Route path="/citizen" element={<CitizenDashboard />} />
+              <Route path="/safety" element={<SafetyBulletins />} />
               <Route
                 path="/guardian"
                 element={(

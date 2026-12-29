@@ -3,6 +3,7 @@ import { supabase } from '../services/supabase';
 import { exportGuardiansCSV, exportApplicationsCSV } from '../services/admin';
 import { showToast } from '../utils/toast';
 import ZencaLoader from '../components/ZencaLoader';
+import AdminDispatchHealth from './AdminDispatchHealth';
 
 async function runAdminAction(action, payload = {}) {
   const { data, error } = await supabase.functions.invoke('guardian-admin', {
@@ -191,12 +192,12 @@ export default function AdminDashboard() {
     }
   };
 
-  const tabs = ['guardians', 'applications', 'invites'];
+  const tabs = ['guardians', 'applications', 'invites', 'dispatch'];
 
   return (
     <div className="max-w-6xl mx-auto">
       <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Platform Administration</h1>
-      <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">Guardian applications, invitations and verified profiles.</p>
+      <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">Guardian management and trusted-contact delivery operations.</p>
 
       <div className="border-b border-gray-200 dark:border-gray-700 mt-4">
         <nav className="-mb-px flex flex-wrap gap-6" aria-label="Administrator sections">
@@ -331,6 +332,8 @@ export default function AdminDashboard() {
               </div>
             </section>
           )}
+
+          {activeTab === 'dispatch' && <AdminDispatchHealth />}
 
           {activeTab === 'invites' && (
             <section>

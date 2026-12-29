@@ -47,3 +47,20 @@ export async function withdrawSafetyBulletin(bulletinId, reason = '') {
   if (error || !data?.success) throw new Error(data?.error || error?.message || 'Could not withdraw bulletin.');
   return data;
 }
+
+/**
+ * Fetch privacy-preserving 30-day aggregates. The database function independently
+ * verifies active platform-admin status and never returns locations or recipient IDs.
+ */
+export async function fetchSafetyBulletinAnalytics() {
+  const { data, error } = await supabase.rpc('get_safety_bulletin_analytics');
+  if (error) throw new Error(error.message || 'Could not load safety bulletin analytics.');
+  return data || {
+    total: 0,
+    status_counts: {},
+    category_counts: {},
+    severity_counts: {},
+    daily_counts: [],
+    notification_counts: {},
+  };
+}

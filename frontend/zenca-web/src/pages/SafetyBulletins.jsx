@@ -4,6 +4,7 @@ import {
   checkSafetyBulletinPublisher,
   createAndPublishSafetyBulletin,
   fetchSafetyBulletins,
+  fetchSafetyBulletinAnalytics,
   withdrawSafetyBulletin,
 } from '../services/safetyBulletins';
 import { showToast } from '../utils/toast';
@@ -41,6 +42,9 @@ export default function SafetyBulletins() {
   const [publisher, setPublisher] = useState(false);
   const [form, setForm] = useState(initialForm);
   const [saving, setSaving] = useState(false);
+  const [analytics, setAnalytics] = useState(null);
+  const [analyticsLoading, setAnalyticsLoading] = useState(false);
+  const [analyticsError, setAnalyticsError] = useState('');
 
   const refresh = useCallback(async () => {
     if (!position) {
@@ -76,6 +80,17 @@ export default function SafetyBulletins() {
       .catch(() => { if (active) setPublisher(false); });
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    if (!publisher) return undefined;
+    let active = true;
+    setAnalyticsLoading(true);
+    fetchSafetyBulletinAnalytics()
+      .then((result) => { if (active) { setAnalytics(result); setAnalyticsError(''); } })
+      .catch((error) => { if (active) setAnalyticsError(error.message || 'Could not load bulletin analytics.'); })
+      .finally(() => { if (active) setAnalyticsLoading(false); });
+    return () => { active = false; };
+  }, [publisher]);
 
   const update = (event) => setForm((current) => ({ ...current, [event.target.name]: event.target.value }));
 
@@ -136,6 +151,63 @@ export default function SafetyBulletins() {
         <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900" role="status">
           Location is unavailable. Allow location access to see safety bulletins relevant to your area.
         </div>
+      )}
+
+      {publisher && (
+        <section className="rounded-xl bg-white p-4 shadow dark:bg-gray-800" aria-labelledby="safety-analytics-heading">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 id="safety-analytics-heading" className="text-lg font-semibold text-gray-900 dark:text-white">Safety bulletin analytics</h2>
+              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Platform-admin view · rolling 30 days · aggregate counts only</p>
+            </div>
+            <button type="button" onClick={() => {
+              setAnalyticsLoading(true);
+              fetchSafetyBulletinAnalytics()
+                .then((result) => { setAnalytics(result); setAnalyticsError(''); })
+                .catch((error) => setAnalyticsError(error.message || 'Could not refresh analytics.'))
+                .finally(() => setAnalyticsLoading(false));
+            }} disabled={analyticsLoading} className="text-sm font-medium text-primary disabled:opacity-50">
+              {analyticsLoading ? 'Refreshing…' : 'Refresh analytics'}
+            </button>
+          </div>
+          {analyticsError ? <p role="alert" className="mt-3 text-sm text-red-600">{analyticsError}</p> : null}
+          {analyticsLoading && !analytics ? <p className="mt-3 text-sm text-gray-500">Loading aggregate metrics…</p> : null}
+          {analytics && (
+            <>
+              <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div className="rounded-lg bg-slate-50 p-3 dark:bg-gray-700"><p className="text-xs text-gray-500 dark:text-gray-300">Bulletins created</p><p className="text-2xl font-bold">{analytics.total}</p></div>
+                <div className="rounded-lg bg-slate-50 p-3 dark:bg-gray-700"><p className="text-xs text-gray-500 dark:text-gray-300">Published</p><p className="text-2xl font-bold">{analytics.status_counts?.published || 0}</p></div>
+                <div className="rounded-lg bg-slate-50 p-3 dark:bg-gray-700"><p className="text-xs text-gray-500 dark:text-gray-300">Withdrawn</p><p className="text-2xl font-bold">{analytics.status_counts?.withdrawn || 0}</p></div>
+                <div className="rounded-lg bg-slate-50 p-3 dark:bg-gray-700"><p className="text-xs text-gray-500 dark:text-gray-300">Expired</p><p className="text-2xl font-bold">{analytics.status_counts?.expired || 0}</p></div>
+              </div>
+              <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div>
+                  <h3 className="text-sm font-semibold">By category</h3>
+                  {Object.entries(analytics.category_counts || {}).length ? Object.entries(analytics.category_counts).map(([key, count]) => (
+                    <div key={key} className="mt-2 flex justify-between gap-3 text-sm"><span className="text-gray-600 dark:text-gray-300">{key.replaceAll('_', ' ')}</span><strong>{count}</strong></div>
+                  )) : <p className="mt-2 text-sm text-gray-500">No bulletin activity in this period.</p>}
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold">Notification delivery outcomes</h3>
+                  {Object.entries(analytics.notification_counts || {}).length ? Object.entries(analytics.notification_counts).map(([key, count]) => (
+                    <div key={key} className="mt-2 flex justify-between gap-3 text-sm"><span className="text-gray-600 dark:text-gray-300">{key.replaceAll('_', ' ')}</span><strong>{count}</strong></div>
+                  )) : <p className="mt-2 text-sm text-gray-500">No safety bulletin notifications recorded.</p>}
+                </div>
+              </div>
+              <div className="mt-4">
+                <h3 className="text-sm font-semibold">Daily bulletin creation</h3>
+                <div className="mt-2 grid grid-cols-10 gap-1" aria-label="Daily bulletin creation counts for the last 30 days">
+                  {(analytics.daily_counts || []).map((item) => (
+                    <div key={item.date} title={item.date + ': ' + item.count} className="min-w-0 rounded bg-slate-100 px-1 py-2 text-center text-xs dark:bg-gray-700">
+                      <span className="block font-semibold">{item.count}</span>
+                      <span className="sr-only">{item.date}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
+        </section>
       )}
 
       {publisher && (

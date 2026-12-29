@@ -1,5 +1,6 @@
 import {
   isTwilioMessageSid,
+  normalizeTwilioMessageStatus,
   isTrustedContactMessage,
   trustedContactContentVariables,
   trustedContactMessageBody,
@@ -59,4 +60,20 @@ Deno.test('recognizes provider message SIDs and classifies only definite respons
   if (twilioFailure(30003, 400).permanent !== true) throw new Error('permanent provider rejection misclassified');
   if (twilioFailure(20429, 429).permanent !== false) throw new Error('rate limit should retry');
   if (twilioFailure(null, 503).permanent !== false) throw new Error('provider outage should retry');
+});
+
+Deno.test('normalizes WhatsApp read receipts to the existing delivered state', () => {
+  if (normalizeTwilioMessageStatus('read') !== 'delivered') {
+    throw new Error('WhatsApp read receipt must confirm delivery');
+  }
+  for (const status of ['queued', 'sending', 'sent', 'delivered', 'failed', 'undelivered']) {
+    if (normalizeTwilioMessageStatus(status) !== status) {
+      throw new Error(`valid provider status was changed: ${status}`);
+    }
+  }
+  for (const status of ['accepted', 'received', 'unknown', '', null, 42]) {
+    if (normalizeTwilioMessageStatus(status) !== null) {
+      throw new Error(`unsupported provider status accepted: ${String(status)}`);
+    }
+  }
 });

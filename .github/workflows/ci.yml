@@ -150,8 +150,6 @@ jobs:
       - name: Test fail-closed staging provider configuration checks
         run: node --test scripts/zenca-staging-config-check.test.mjs
 
-      - name: Validate staging configuration checker fails closed without secrets
-        run: node scripts/zenca-staging-config-check.mjs
 
   native-android:
     runs-on: ubuntu-latest

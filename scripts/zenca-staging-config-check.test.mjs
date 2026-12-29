@@ -24,6 +24,14 @@ function validConfig() {
   };
 }
 
+test("missing staging configuration fails closed without exposing values", () => {
+  const result = validateStagingConfig({});
+  assert.equal(result.checks, "failed");
+  assert.ok(result.errors.some(error => error.includes("ZENCA_DEPLOY_TARGET")));
+  assert.equal(result.secretValuesPrinted, false);
+  assert.equal(result.networkRequestsMade, 0);
+});
+
 test("accepts a complete staging-only configuration", () => {
   const result = validateStagingConfig(validConfig());
   assert.equal(result.checks, "passed");

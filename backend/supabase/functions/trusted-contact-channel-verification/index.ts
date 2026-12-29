@@ -133,7 +133,7 @@ serve(async (req: Request) => {
       });
     }
 
-    const providerResult = await callTwilio(accountSid, authToken, verifyServiceSid, 'VerificationCheck', {
+    const providerResult = await callTwilio(apiKeySid, apiKeySecret, verifyServiceSid, 'VerificationCheck', {
       To: target.phone_e164_snapshot,
       Code: body.code as string,
     });

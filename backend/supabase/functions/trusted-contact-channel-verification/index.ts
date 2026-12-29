@@ -69,11 +69,11 @@ serve(async (req: Request) => {
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? Deno.env.get('URL');
   const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SERVICE_ROLE_KEY');
-  const accountSid = Deno.env.get('TWILIO_ACCOUNT_SID');
-  const authToken = Deno.env.get('TWILIO_AUTH_TOKEN');
+  const apiKeySid = Deno.env.get('TWILIO_API_KEY_SID');
+  const apiKeySecret = Deno.env.get('TWILIO_API_KEY_SECRET');
   const verifyServiceSid = Deno.env.get('TWILIO_VERIFY_SERVICE_SID');
-  if (!supabaseUrl || !serviceRoleKey || !accountSid || !authToken
-    || !/^AC[a-f0-9]{32}$/i.test(accountSid)
+  if (!supabaseUrl || !serviceRoleKey || !apiKeySid || !apiKeySecret
+    || !/^SK[a-f0-9]{32}$/i.test(apiKeySid)
     || !verifyServiceSid
     || !/^VA[a-f0-9]{32}$/i.test(verifyServiceSid)) {
     console.error('Contact channel verification provider is not configured');
@@ -117,7 +117,7 @@ serve(async (req: Request) => {
       if (allowed !== true) {
         return response(req, { error: 'Please wait before requesting another code. The hourly verification limit may also have been reached.' }, 429);
       }
-      const startResult = await callTwilio(accountSid, authToken, verifyServiceSid, 'Verifications', {
+      const startResult = await callTwilio(apiKeySid, apiKeySecret, verifyServiceSid, 'Verifications', {
         To: target.phone_e164_snapshot,
         Channel: channel,
       });

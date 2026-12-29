@@ -30,7 +30,7 @@ Allow a trusted contact, not the account owner, to decide whether they agree to 
 - The initial accept/decline window is seven days. Once consent is accepted, the original link remains usable for withdrawal even after that window.
 - Consent is separate for SMS and WhatsApp. One channel's decision never grants permission for the other.
 - A phone-number change invalidates the outstanding invitation and any prior consent snapshot.
-- Accepting records a future preference only. It does not activate a provider or send a test message.
+- Accepting records a future preference only. It does not activate a provider or send a test message. Dispatch also requires current, provider-confirmed channel ownership verification under Phase 23.
 
 ## Configuration required for deployment
 
@@ -43,7 +43,7 @@ Allow a trusted contact, not the account owner, to decide whether they agree to 
 
 - No SMS provider, WhatsApp Business Platform provider, OTP provider or external delivery account is connected.
 - No automated invite delivery, SMS, WhatsApp, push or emergency-service message is sent by this phase.
-- No phone ownership verification is claimed. A later provider-verification phase may add OTP or channel challenge before enabling real delivery.
+- No phone ownership verification is claimed by Phase 22. Phase 23 adds a fail-closed verification ledger and eligibility gate, but no provider-backed OTP challenge is active; provider integration must confirm channel ownership before any real delivery.
 - No marketing messages are covered by this consent.
 - FCM push remains separate from SMS and WhatsApp consent.
 

@@ -53,6 +53,10 @@ set local role service_role;
 select set_config('request.jwt.claim.role','service_role',true);
 update public.trusted_contacts set phone='+2348012345679' where id='00000000-0000-4000-8000-000000000430';
 select is(public.is_trusted_contact_channel_eligible('00000000-0000-4000-8000-000000000430','sms'),false,'changing the contact number immediately invalidates prior verification');
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000410',true);
+select set_config('request.jwt.claim.role','authenticated',true);
 select is((public.get_trusted_contact_channel_verification_status('00000000-0000-4000-8000-000000000430')->0->>'status'),'number_changed','safe status identifies a changed phone snapshot');
 
 reset role;

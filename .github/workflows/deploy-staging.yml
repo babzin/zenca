@@ -1,0 +1,75 @@
+name: Zenca staging deployment
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_staging_deployment:
+        description: "Confirm deployment to the dedicated zenca-staging Supabase project"
+        required: true
+        type: boolean
+        default: false
+
+# This workflow is manual only. It never deploys to production.
+permissions:
+  contents: read
+
+concurrency:
+  group: zenca-staging-deployment
+  cancel-in-progress: false
+
+jobs:
+  deploy-staging:
+    if: github.ref == 'refs/heads/master' && inputs.confirm_staging_deployment == true
+    runs-on: ubuntu-latest
+    environment:
+      name: zenca-staging
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      ZENCA_STAGING_PROJECT_REF: ${{ vars.ZENCA_STAGING_PROJECT_REF }}
+      ZENCA_STAGING_PROJECT_NAME: ${{ vars.ZENCA_STAGING_PROJECT_NAME }}
+    steps:
+      - name: Check out the reviewed master commit
+        uses: actions/checkout@v4
+
+      - name: Set up Supabase CLI v3
+        uses: supabase/setup-cli@v3
+        with:
+          version: 3.0.0
+
+      - name: Require staging-only credentials and target metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$SUPABASE_ACCESS_TOKEN" || { echo "Missing environment-scoped SUPABASE_ACCESS_TOKEN"; exit 1; }
+          test -n "$SUPABASE_DB_PASSWORD" || { echo "Missing environment-scoped SUPABASE_DB_PASSWORD"; exit 1; }
+          test "$ZENCA_STAGING_PROJECT_NAME" = "zenca-staging" || { echo "ZENCA_STAGING_PROJECT_NAME must be zenca-staging"; exit 1; }
+          [[ "$ZENCA_STAGING_PROJECT_REF" =~ ^[a-z0-9]{20}$ ]] || { echo "ZENCA_STAGING_PROJECT_REF is invalid"; exit 1; }
+
+      - name: Identify accessible Supabase projects
+        shell: bash
+        run: |
+          set -euo pipefail
+          supabase projects list --output json > "$RUNNER_TEMP/zenca-supabase-projects.json"
+          node scripts/zenca-staging-target-check.mjs "$RUNNER_TEMP/zenca-supabase-projects.json"
+
+      - name: Preview pending database migrations
+        shell: bash
+        run: supabase --workdir backend db push --dry-run --remote="$ZENCA_STAGING_PROJECT_REF"
+
+      - name: Apply reviewed database migrations to staging only
+        shell: bash
+        run: supabase --workdir backend db push --remote="$ZENCA_STAGING_PROJECT_REF" --yes
+
+      - name: Deploy configured Edge Functions to staging only
+        shell: bash
+        run: supabase --workdir backend functions deploy --remote="$ZENCA_STAGING_PROJECT_REF" --yes
+
+      - name: Record non-secret deployment summary
+        shell: bash
+        run: |
+          echo "Zenca staging deployment completed."
+          echo "Target: zenca-staging"
+          echo "Project ref: $ZENCA_STAGING_PROJECT_REF"
+          echo "Commit: $GITHUB_SHA"
+          echo "Provider delivery and handset acceptance remain separate manual gates."

@@ -8,7 +8,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "test:native-sos": "node --test tests/native-sos.test.js",
-    "test:trusted-contact-consent": "node --test tests/trusted-contact-consent.test.js"
+    "test:trusted-contact-consent": "node --test tests/trusted-contact-consent.test.js",
+    "test:admin-dispatch-health": "node --test tests/admin-dispatch-health.test.js"
   },
   "keywords": [],
   "author": "",

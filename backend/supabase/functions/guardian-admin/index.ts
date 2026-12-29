@@ -93,6 +93,26 @@ serve(async (req: Request) => {
       return json(req, { error: 'Too many administrator requests. Try again later.', retry_after: rateLimit.retry_after }, 429);
     }
 
+    if (action === 'trusted_contact_dispatch_health') {
+      const [healthResult, runsResult] = await Promise.all([
+        admin.rpc('get_trusted_contact_dispatch_health'),
+        admin.from('trusted_contact_dispatch_worker_runs')
+          .select('started_at, completed_at, claimed, accepted, retried, failed, cancelled, update_failures, error_code')
+          .order('completed_at', { ascending: false })
+          .limit(20),
+      ]);
+      if (healthResult.error || runsResult.error) {
+        console.error('Trusted-contact dispatch health lookup failed:', healthResult.error?.code ?? runsResult.error?.code);
+        return json(req, { error: 'Trusted-contact dispatch monitoring is unavailable. Confirm the Phase 30 migration has been deployed.' }, 503);
+      }
+      return json(req, {
+        success: true,
+        health: healthResult.data ?? null,
+        runs: runsResult.data ?? [],
+        observed_at: new Date().toISOString(),
+      });
+    }
+
     if (action === 'list_guardians') {
       const { data, error } = await admin
         .from('guardians')

@@ -1,6 +1,7 @@
 import { assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 import {
   isApprovedVerificationResponse,
+  isPendingVerificationResponse,
   isVerificationRequest,
   twilioVerificationChannel,
   twilioVerificationMethod,
@@ -35,4 +36,10 @@ Deno.test('requires an approved provider response and valid verification SID', (
   assertEquals(isApprovedVerificationResponse({ status: 'approved', sid: 'VE' + 'a'.repeat(32) }), true);
   assertEquals(isApprovedVerificationResponse({ status: 'pending', sid: 'VE' + 'a'.repeat(32) }), false);
   assertEquals(isApprovedVerificationResponse({ status: 'approved', sid: 'not-a-sid' }), false);
+});
+
+Deno.test('requires pending provider response and well-formed verification SID after send', () => {
+  assertEquals(isPendingVerificationResponse({ status: 'pending', sid: 'VE' + 'b'.repeat(32) }), true);
+  assertEquals(isPendingVerificationResponse({ status: 'approved', sid: 'VE' + 'b'.repeat(32) }), false);
+  assertEquals(isPendingVerificationResponse({ status: 'pending', sid: 'invalid' }), false);
 });

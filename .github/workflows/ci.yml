@@ -153,6 +153,9 @@ jobs:
       - name: Test exact staging project identity guard
         run: node --test scripts/zenca-staging-target-check.test.mjs
 
+      - name: Test backup, restore, rollback and incident runbook
+        run: node --test scripts/zenca-recovery-runbook.test.mjs
+
 
   native-android:
     runs-on: ubuntu-latest

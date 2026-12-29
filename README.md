@@ -93,3 +93,4 @@ See:
 - [Phase 30 dispatch reliability and monitoring](docs/PHASE_30_TRUSTED_CONTACT_DISPATCH_RELIABILITY.md)
 - [Phase 31 trusted-contact operations dashboard](docs/PHASE_31_TRUSTED_CONTACT_OPERATIONS_DASHBOARD.md)\n- [Phase 32 staging readiness and controlled delivery acceptance](docs/PHASE_32_STAGING_READINESS_AND_DELIVERY_ACCEPTANCE.md)
 - [Phase 33 staging deployment automation and target isolation](docs/PHASE_33_STAGING_DEPLOYMENT_AND_TARGET_ISOLATION.md)
+- [Phase 34 backup, restore, rollback and incident readiness](docs/PHASE_34_BACKUP_RESTORE_ROLLBACK_AND_INCIDENT_READINESS.md)

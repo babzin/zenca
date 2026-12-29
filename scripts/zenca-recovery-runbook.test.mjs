@@ -8,7 +8,7 @@ test("recovery runbook keeps staging isolated from production", () => {
   assert.match(runbook, /Never rehearse recovery against production/i);
   assert.match(runbook, /dedicated Zenca staging project/i);
   assert.match(runbook, /exact project name and ref/i);
-  assert.match(runbook, /Do not run .*db reset/i);
+  assert.match(runbook, /Never run .*db reset/i);
 });
 
 test("recovery objectives are explicit and not fabricated", () => {

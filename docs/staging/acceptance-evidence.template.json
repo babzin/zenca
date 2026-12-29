@@ -15,15 +15,111 @@
     "firebase_project_id": ""
   },
   "checks": [
-    { "id": "identity-isolation", "critical": true, "status": "blocked", "evidence_ref": "", "note": "" },
-    { "id": "server-authorization", "critical": true, "status": "blocked", "evidence_ref": "", "note": "" },
-    { "id": "alert-integrity-idempotency", "critical": true, "status": "blocked", "evidence_ref": "", "note": "" },
-    { "id": "location-permission-freshness", "critical": true, "status": "blocked", "evidence_ref": "", "note": "" },
-    { "id": "notification-auth-delivery", "critical": true, "status": "blocked", "evidence_ref": "", "note": "" },
-    { "id": "privacy-redaction-retention", "critical": true, "status": "blocked", "evidence_ref": "", "note": "" },
-    { "id": "contact-consent-and-withdrawal", "critical": true, "status": "blocked", "evidence_ref": "", "note": "" },
-    { "id": "account-deletion", "critical": true, "status": "blocked", "evidence_ref": "", "note": "" },
-    { "id": "degraded-state-and-recovery", "critical": false, "status": "blocked", "evidence_ref": "", "note": "" }
+    {
+      "id": "identity-isolation",
+      "critical": true,
+      "status": "blocked",
+      "evidence_ref": "",
+      "note": ""
+    },
+    {
+      "id": "server-authorization",
+      "critical": true,
+      "status": "blocked",
+      "evidence_ref": "",
+      "note": ""
+    },
+    {
+      "id": "alert-integrity-idempotency",
+      "critical": true,
+      "status": "blocked",
+      "evidence_ref": "",
+      "note": ""
+    },
+    {
+      "id": "location-permission-freshness",
+      "critical": true,
+      "status": "blocked",
+      "evidence_ref": "",
+      "note": ""
+    },
+    {
+      "id": "notification-auth-delivery",
+      "critical": true,
+      "status": "blocked",
+      "evidence_ref": "",
+      "note": ""
+    },
+    {
+      "id": "privacy-redaction-retention",
+      "critical": true,
+      "status": "blocked",
+      "evidence_ref": "",
+      "note": ""
+    },
+    {
+      "id": "contact-consent-and-withdrawal",
+      "critical": true,
+      "status": "blocked",
+      "evidence_ref": "",
+      "note": ""
+    },
+    {
+      "id": "account-deletion",
+      "critical": true,
+      "status": "blocked",
+      "evidence_ref": "",
+      "note": ""
+    },
+    {
+      "id": "degraded-state-and-recovery",
+      "critical": false,
+      "status": "blocked",
+      "evidence_ref": "",
+      "note": ""
+    },
+    {
+      "id": "android-physical-device-sos",
+      "critical": true,
+      "status": "blocked",
+      "evidence_ref": "",
+      "note": ""
+    },
+    {
+      "id": "push-delivery-on-device",
+      "critical": true,
+      "status": "blocked",
+      "evidence_ref": "",
+      "note": ""
+    },
+    {
+      "id": "trusted-contact-sms-whatsapp-dispatch",
+      "critical": true,
+      "status": "blocked",
+      "evidence_ref": "",
+      "note": ""
+    },
+    {
+      "id": "safety-bulletin-lifecycle",
+      "critical": true,
+      "status": "blocked",
+      "evidence_ref": "",
+      "note": ""
+    },
+    {
+      "id": "backup-restore-and-rollback",
+      "critical": true,
+      "status": "blocked",
+      "evidence_ref": "",
+      "note": ""
+    },
+    {
+      "id": "monitoring-and-incident-response",
+      "critical": true,
+      "status": "blocked",
+      "evidence_ref": "",
+      "note": ""
+    }
   ],
   "defects": [],
   "decision": "no-go",

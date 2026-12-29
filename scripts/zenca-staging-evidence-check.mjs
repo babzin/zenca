@@ -17,6 +17,13 @@ const requiredChecks = new Map([
   ["contact-consent-and-withdrawal", true],
   ["account-deletion", true],
   ["degraded-state-and-recovery", false],
+  // Physical-device and operational proofs are separate from source-level CI.
+  ["android-physical-device-sos", true],
+  ["push-delivery-on-device", true],
+  ["trusted-contact-sms-whatsapp-dispatch", true],
+  ["safety-bulletin-lifecycle", true],
+  ["backup-restore-and-rollback", true],
+  ["monitoring-and-incident-response", true],
 ]);
 
 function isNonEmptyString(value) {
@@ -30,7 +37,9 @@ function isEvidenceReference(value) {
   if (/^https:\/\//i.test(value.trim())) {
     try {
       const url = new URL(value.trim());
-      return Boolean(url.hostname) && !url.username && !url.password;
+      if (!url.hostname || url.username || url.password) return false;
+      if (/[?&](?:token|access_token|refresh_token|key|secret|password|authorization|code|phone|email)=/i.test(url.search)) return false;
+      return true;
     } catch {
       return false;
     }

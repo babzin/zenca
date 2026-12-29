@@ -7,6 +7,7 @@ import { corsHeadersFor } from '../_shared/cors.ts';
 import { sha256Hex } from '../_shared/trustedContactConsent.ts';
 import {
   isApprovedVerificationResponse,
+  isPendingVerificationResponse,
   isVerificationRequest,
   twilioVerificationChannel,
   twilioVerificationMethod,
@@ -73,7 +74,8 @@ serve(async (req: Request) => {
   const verifyServiceSid = Deno.env.get('TWILIO_VERIFY_SERVICE_SID');
   if (!supabaseUrl || !serviceRoleKey || !accountSid || !authToken
     || !/^AC[a-f0-9]{32}$/i.test(accountSid)
-    || !/^VA[a-f0-9]{32}$/i.test(verifyServiceSid ?? '')) {
+    || !verifyServiceSid
+    || !/^VA[a-f0-9]{32}$/i.test(verifyServiceSid)) {
     console.error('Contact channel verification provider is not configured');
     return response(req, { error: 'Phone verification is temporarily unavailable' }, 503);
   }
@@ -103,10 +105,25 @@ serve(async (req: Request) => {
     }
 
     if (body.action === 'start') {
-      await callTwilio(accountSid, authToken, verifyServiceSid, 'Verifications', {
+      const phoneHash = await sha256Hex(target.phone_e164_snapshot);
+      const { data: allowed, error: rateLimitError } = await admin.rpc(
+        'reserve_trusted_contact_verification_send',
+        { p_phone_hash: phoneHash, p_channel: channel },
+      );
+      if (rateLimitError) {
+        console.error('Contact verification send limit check failed:', rateLimitError.code);
+        return response(req, { error: 'Phone verification is temporarily unavailable' }, 503);
+      }
+      if (allowed !== true) {
+        return response(req, { error: 'Please wait before requesting another code. The hourly verification limit may also have been reached.' }, 429);
+      }
+      const startResult = await callTwilio(accountSid, authToken, verifyServiceSid, 'Verifications', {
         To: target.phone_e164_snapshot,
         Channel: channel,
       });
+      if (!isPendingVerificationResponse(startResult)) {
+        return response(req, { error: 'The verification provider did not confirm that a code was sent.' }, 502);
+      }
       return response(req, {
         success: true,
         status: 'code_sent',

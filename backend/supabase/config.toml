@@ -96,3 +96,7 @@ verify_jwt = true
 # Contact consent is authorized by a high-entropy bearer token in the POST body.
 [functions.trusted-contact-consent]
 verify_jwt = false
+
+# Public contact verification is authorized by the high-entropy invitation token in the POST body.
+[functions.trusted-contact-channel-verification]
+verify_jwt = false

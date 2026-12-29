@@ -7,7 +7,7 @@ import {
 } from '../services/trustedContacts';
 import { showToast } from '../utils/toast';
 import ZencaLoader from '../components/ZencaLoader';
-import { getTrustedContactChannelConsent, isE164PhoneNumber } from '../services/trustedContactConsent';
+import { getTrustedContactChannelConsent, getTrustedContactChannelVerification, isE164PhoneNumber } from '../services/trustedContactConsent';
 import { createTrustedContactConsentInvite } from '../services/trustedContactConsentApi';
 
 export default function TrustedContacts() {
@@ -141,7 +141,7 @@ export default function TrustedContacts() {
     <div className="max-w-2xl mx-auto">
       <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Trusted Contacts</h1>
       <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">
-        These contacts are attached to your signed-in account, not just one device. You can choose one primary contact. SMS and WhatsApp alerts stay disabled until each contact personally opts in.
+        These contacts are attached to your signed-in account, not just one device. You can choose one primary contact. SMS and WhatsApp alerts stay disabled until each contact personally opts in and channel ownership is provider-verified.
       </p>
       <form onSubmit={handleSubmit} className="mt-4 bg-white dark:bg-gray-800 p-4 rounded-lg shadow space-y-3">
         <div>
@@ -183,6 +183,9 @@ export default function TrustedContacts() {
                 <span>WhatsApp: {getTrustedContactChannelConsent(contact, 'whatsapp').label}</span>
               </div>
               {!isE164PhoneNumber(contact.phone) && <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">Use international E.164 format before requesting messaging consent.</p>}
+              <div className="mt-1 text-xs text-gray-500 dark:text-gray-400" aria-label="Phone ownership verification status">
+                Phone verification: SMS {getTrustedContactChannelVerification(contact, 'sms').label}; WhatsApp {getTrustedContactChannelVerification(contact, 'whatsapp').label}.
+              </div>
               <div className="mt-3 space-y-2 border-t border-gray-100 dark:border-gray-700 pt-2">
                 {['sms', 'whatsapp'].map((channel) => {
                   const key = `${contact.id}:${channel}`;
@@ -219,7 +222,7 @@ export default function TrustedContacts() {
                     </div>
                   );
                 })}
-                <p className="text-xs text-gray-500 dark:text-gray-400">Share the link yourself. Zenca does not send SMS or WhatsApp messages in this phase.</p>
+                <p className="text-xs text-gray-500 dark:text-gray-400">Share the consent link yourself. Zenca does not send messages or OTPs in this phase; consent alone is not enough to enable delivery.</p>
               </div>
             </div>
             <div className="flex gap-3 shrink-0">

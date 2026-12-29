@@ -41,7 +41,7 @@ The template at `docs/staging/acceptance-evidence.template.json` intentionally r
 
 ## Explicit limitations and launch blockers
 
-- Phase 27 originally introduced this gate before a delivery worker existed. Phase 29 now adds the Twilio SMS/WhatsApp worker and signed delivery-status callback in source, but live provider configuration, approved WhatsApp template, scheduled retry draining and end-to-end staging evidence are still outstanding. The gate remains a public-launch blocker until observed staging delivery and required sign-offs are recorded.
+- Phase 27 originally introduced this gate before a delivery worker existed. Phase 29 now adds the Twilio SMS/WhatsApp worker and signed delivery-status callback in source, but live provider configuration, approved WhatsApp template, the Phase 30 scheduled retry script and aggregate health metrics are now in source, but the cron schedule must be installed in staging, operational alert routing must be tested, and end-to-end staging evidence remains outstanding. The gate remains a public-launch blocker until observed staging delivery and required sign-offs are recorded.
 - Physical Android acceptance, real FCM device receipt, live Supabase/Firebase staging, backup restoration and operational monitoring have not been performed by CI.
 - This phase does not provision provider accounts, incur messaging costs, access production credentials, deploy services or certify legal/privacy compliance.
 - Do not use real emergencies or public users during acceptance. Use a disposable staging project, synthetic accounts and controlled test numbers/devices.

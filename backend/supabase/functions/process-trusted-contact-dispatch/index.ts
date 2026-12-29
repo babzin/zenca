@@ -89,6 +89,7 @@ serve(async (req: Request) => {
     const admin = createClient(supabaseUrl, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
+    const workerStartedAt = new Date().toISOString();
     const workerId = crypto.randomUUID();
     const { data, error } = await admin.rpc('claim_trusted_contact_alert_deliveries', {
       p_worker_id: workerId,
@@ -96,6 +97,11 @@ serve(async (req: Request) => {
     });
     if (error) {
       console.error('Trusted-contact dispatch claim failed:', error.code);
+      const { error: metricsError } = await admin.rpc('record_trusted_contact_dispatch_worker_run', {
+        p_started_at: workerStartedAt, p_claimed: 0, p_accepted: 0, p_retried: 0,
+        p_failed: 0, p_cancelled: 0, p_update_failures: 0, p_error_code: 'CLAIM_FAILED',
+      });
+      if (metricsError) console.error('Trusted-contact worker metrics could not be recorded:', metricsError.code);
       return json({ error: 'Could not claim trusted-contact deliveries' }, 500);
     }
 
@@ -184,6 +190,21 @@ serve(async (req: Request) => {
           else summary.failed += 1;
           console.error('Trusted-contact delivery processing failed:', error instanceof Error ? error.name : 'unknown');
         }
+      }));
+    }
+    const { error: metricsError } = await admin.rpc('record_trusted_contact_dispatch_worker_run', {
+      p_started_at: workerStartedAt, p_claimed: summary.claimed, p_accepted: summary.accepted,
+      p_retried: summary.retried, p_failed: summary.failed, p_cancelled: summary.cancelled,
+      p_update_failures: summary.updateFailures,
+      p_error_code: summary.updateFailures > 0 ? 'DELIVERY_STATE_UPDATE_FAILED' : null,
+    });
+    if (metricsError) {
+      console.error('Trusted-contact worker metrics could not be recorded:', metricsError.code);
+      summary.updateFailures += 1;
+    }
+    if (summary.failed > 0 || summary.updateFailures > 0) {
+      console.warn('Trusted-contact dispatch needs operator attention:', JSON.stringify({
+        failed: summary.failed, updateFailures: summary.updateFailures, retried: summary.retried,
       }));
     }
     return json({ success: true, ...summary });

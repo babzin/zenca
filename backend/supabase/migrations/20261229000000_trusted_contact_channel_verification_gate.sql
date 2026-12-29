@@ -138,7 +138,7 @@ begin
   end if;
 
   select jsonb_agg(jsonb_build_object(
-    'channel', channel,
+    'channel', channels.channel,
     'status', case
       when verification.id is null then 'not_verified'
       when verification.phone_e164_snapshot <> v_contact.phone then 'number_changed'
@@ -148,7 +148,7 @@ begin
     'verification_method', verification.verification_method,
     'verified_at', verification.verified_at,
     'expires_at', verification.expires_at
-  ) order by channel)
+  ) order by channels.channel)
   into v_results
   from (values ('sms'::text), ('whatsapp'::text)) as channels(channel)
   left join public.trusted_contact_channel_verifications verification

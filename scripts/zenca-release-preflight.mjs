@@ -102,7 +102,8 @@ export async function runChecks(root) {
 
   const report = {
     migrations: migrations.length,
-    edgeFunctions: REQUIRED_FUNCTIONS.length,\n    trustedContactCronConfigured: trustedContactCron.includes("zenca-trusted-contact-dispatch-worker"),
+    edgeFunctions: REQUIRED_FUNCTIONS.length,
+    trustedContactCronConfigured: trustedContactCron.includes("zenca-trusted-contact-dispatch-worker"),
     frontendEnvironmentKeys: REQUIRED_FRONTEND_KEYS.length,
     checks: errors.length === 0 ? "passed" : "failed",
     errors,

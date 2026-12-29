@@ -17,7 +17,18 @@ export const getTrustedContacts = async () => {
     .order('is_primary', { ascending: false })
     .order('created_at', { ascending: true });
   if (error) throw error;
-  return data || [];
+  const contacts = data || [];
+  return Promise.all(contacts.map(async (contact) => {
+    const { data: verification, error: verificationError } = await supabase.rpc(
+      'get_trusted_contact_channel_verification_status',
+      { p_trusted_contact_id: contact.id },
+    );
+    if (verificationError) throw verificationError;
+    return {
+      ...contact,
+      trusted_contact_channel_verifications: verification || [],
+    };
+  }));
 };
 
 export const addTrustedContact = async (name, phone, relationship, isPrimary = false) => {

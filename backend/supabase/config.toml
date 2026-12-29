@@ -100,3 +100,6 @@ verify_jwt = false
 # Public contact verification is authorized by the high-entropy invitation token in the POST body.
 [functions.trusted-contact-channel-verification]
 verify_jwt = false
+
+[functions.safety-bulletins]
+verify_jwt = true

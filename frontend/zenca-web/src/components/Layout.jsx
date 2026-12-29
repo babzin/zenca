@@ -33,6 +33,7 @@ export default function Layout() {
           <div className="flex items-center space-x-4">
             <Link to="/" className="text-2xl font-bold text-primary">Zenca</Link>
             <span className="text-sm text-gray-500 dark:text-gray-400">| {role}</span>
+            <Link to="/safety" className="text-sm font-medium text-primary hover:underline">Safety alerts</Link>
           </div>
           <div className="flex items-center space-x-4">
             <RoleSwitcher />

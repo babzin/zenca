@@ -96,3 +96,5 @@ See:
 - [Phase 34 backup, restore, rollback and incident readiness](docs/PHASE_34_BACKUP_RESTORE_ROLLBACK_AND_INCIDENT_READINESS.md)
 - [Phase 35 WhatsApp read-receipt callback compatibility](docs/PHASE_35_WHATSAPP_READ_RECEIPT_CALLBACK_COMPATIBILITY.md)
 - [Phase 36 production-readiness audit](docs/PHASE_36_PRODUCTION_READINESS_AUDIT.md)
+- [Phase 37 live Supabase security containment](docs/PHASE_37_LIVE_SUPABASE_SECURITY_CONTAINMENT.md)
+- [Phase 38 live schema and backend compatibility audit](docs/PHASE_38_LIVE_SCHEMA_AND_BACKEND_COMPATIBILITY.md)

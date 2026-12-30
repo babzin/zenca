@@ -156,6 +156,9 @@ jobs:
       - name: Test backup, restore, rollback and incident runbook
         run: node --test scripts/zenca-recovery-runbook.test.mjs
 
+      - name: Test read-only live schema compatibility audit
+        run: node --test scripts/zenca-live-schema-compatibility.test.mjs
+
 
   native-android:
     runs-on: ubuntu-latest

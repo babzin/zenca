@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const rehearsalPath = path.join(
   root,
-  "backend/supabase/tests/database/legacy_schema_rehearsal.sql",
+  "backend/supabase/fixtures/legacy_schema_rehearsal.sql",
 );
 
 test("legacy rehearsal is synthetic, transactional, and isolated", async () => {

@@ -165,6 +165,9 @@ jobs:
       - name: Test synthetic legacy schema rehearsal contract
         run: node --test scripts/zenca-legacy-schema-rehearsal.test.mjs
 
+      - name: Test migration reconciliation manifest and strategy
+        run: node --test scripts/zenca-migration-reconciliation.test.mjs
+
 
   native-android:
     runs-on: ubuntu-latest

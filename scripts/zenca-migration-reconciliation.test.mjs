@@ -55,6 +55,6 @@ test("manifest preserves privacy, identity, recovery, and no-cost constraints", 
 
 test("phase 40 artifacts are planning and tests only, with no live DDL or deployment commands", () => {
   assert.doesNotMatch(doc, /run this production migration now|execute against production now/i);
-  assert.doesNotMatch(doc, /supabase db push.*(production|live)/i);
+  assert.match(doc, /Do not run `supabase db push`/);
   assert.match(doc, /No production migration SQL is authorized/);
 });

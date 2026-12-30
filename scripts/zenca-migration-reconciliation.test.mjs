@@ -19,7 +19,8 @@ test("manifest exactly matches the ordered repository migration chain", async ()
   assert.deepEqual(declared, actual);
   for (const entry of manifest.repository_migrations) {
     assert.equal(entry.version, entry.file.slice(0, 14));
-    assert.match(entry.version, /^\\d{14}$/);
+    assert.equal(entry.version.length, 14);
+    assert.ok([...entry.version].every((character) => character >= "0" && character <= "9"));
   }
 });
 

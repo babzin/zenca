@@ -1,0 +1,117 @@
+{
+  "schema_version": 1,
+  "phase": 40,
+  "purpose": "Describe the repository's clean-install migration chain and the separate, not-yet-approved legacy-production reconciliation track.",
+  "repository_migrations": [
+    {
+      "file": "20261223000000_initial_secure_schema.sql",
+      "version": "20261223000000"
+    },
+    {
+      "file": "20261223010000_anonymous_account_merge.sql",
+      "version": "20261223010000"
+    },
+    {
+      "file": "20261223020000_guardian_workflows.sql",
+      "version": "20261223020000"
+    },
+    {
+      "file": "20261223030000_emergency_alert_workflows.sql",
+      "version": "20261223030000"
+    },
+    {
+      "file": "20261223040000_notification_delivery_pipeline.sql",
+      "version": "20261223040000"
+    },
+    {
+      "file": "20261223050000_security_privacy_abuse.sql",
+      "version": "20261223050000"
+    },
+    {
+      "file": "20261228000000_native_foreground_location.sql",
+      "version": "20261228000000"
+    },
+    {
+      "file": "20261228010000_trusted_contact_channel_consent.sql",
+      "version": "20261228010000"
+    },
+    {
+      "file": "20261228020000_trusted_contact_consent_invites.sql",
+      "version": "20261228020000"
+    },
+    {
+      "file": "20261229000000_trusted_contact_channel_verification_gate.sql",
+      "version": "20261229000000"
+    },
+    {
+      "file": "20261229010000_trusted_contact_provider_verification_target.sql",
+      "version": "20261229010000"
+    },
+    {
+      "file": "20261229020000_trusted_contact_verification_rate_limits.sql",
+      "version": "20261229020000"
+    },
+    {
+      "file": "20261229030000_safety_bulletins.sql",
+      "version": "20261229030000"
+    },
+    {
+      "file": "20261229040000_safety_bulletin_withdrawal_guard.sql",
+      "version": "20261229040000"
+    },
+    {
+      "file": "20261229050000_safety_bulletin_analytics.sql",
+      "version": "20261229050000"
+    },
+    {
+      "file": "20261229060000_trusted_contact_alert_dispatch_outbox.sql",
+      "version": "20261229060000"
+    },
+    {
+      "file": "20261229070000_trusted_contact_twilio_message_delivery.sql",
+      "version": "20261229070000"
+    },
+    {
+      "file": "20261229080000_trusted_contact_dispatch_health.sql",
+      "version": "20261229080000"
+    }
+  ],
+  "production_baseline": {
+    "project_ref": "heywjzucjjunvvxthuos",
+    "known_applied_migrations": [
+      "20261230082659_zenca_live_security_containment_and_legacy_identity_bridge",
+      "20261230083000_zenca_restrict_privileged_functions_and_pin_search_paths",
+      "20261230083214_zenca_remove_duplicate_indexes_and_complete_function_hardening"
+    ],
+    "status": "out_of_band_live_changes_not_in_repository_migration_ledger",
+    "rule": "Do not insert synthetic rows into supabase_migrations.schema_migrations and do not mark any repository migration as applied unless its exact SQL has been verified as applied to this database."
+  },
+  "tracks": {
+    "clean_install": {
+      "applies": "The ordered 18 repository migrations on a disposable empty local database.",
+      "evidence": "Existing CI job `database-migration-tests` runs `supabase db reset` on a disposable local stack."
+    },
+    "legacy_production": {
+      "applies": "The populated legacy Zenca database only, through a future separately reviewed forward-only compatibility sequence.",
+      "status": "blocked_no_compatibility_ddl_authorized",
+      "gates": [
+        "Refresh the read-only live schema inventory and compare it to this manifest.",
+        "Build a faithful synthetic legacy schema fixture, not merely temporary tables that approximate selected rows.",
+        "Implement additive, idempotent compatibility steps that preserve all legacy rows and nullable/unverified ownership.",
+        "Prove data type conversion, primary-key/FK mapping, RLS, grants, indexes, triggers, and RPC contracts against the fixture.",
+        "Prove rollback/recovery using an approved verified backup; do not promise transactional rollback for data or external effects.",
+        "Reconcile the three out-of-band Phase 37 changes without falsifying the Supabase migration ledger.",
+        "Only after independent approval, run a controlled migration and function rollout."
+      ]
+    }
+  },
+  "non_negotiable_invariants": [
+    "Never apply the clean-install migration chain blindly to the legacy production database.",
+    "Never delete, overwrite, or infer ownership for legacy alerts, contacts, guardian applications, guardian assignments, or device identities.",
+    "Never cast legacy text device identifiers to UUID without a complete collision and validity assessment; preserve the original identifier.",
+    "Do not grant guardian access until the guardian identity and assignment model has been reconciled and tested.",
+    "Do not replace deployed Edge Functions before their database and client contracts are available.",
+    "Do not send real SMS or WhatsApp messages during migration rehearsals.",
+    "No hosted Supabase branch, paid resource, or provider charge is permitted in this plan."
+  ]
+}

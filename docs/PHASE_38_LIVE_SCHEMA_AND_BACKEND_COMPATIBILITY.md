@@ -13,7 +13,7 @@ Phase 37 applied security containment to the legacy schema. This phase establish
 
 ## Live database inventory
 
-The live database currently contains 15 public tables relevant to the application. The current repository contract expects 25 application tables.
+The live database currently contains 14 legacy application tables plus the provider-managed PostGIS `spatial_ref_sys` table. The current repository contract expects 25 application tables.
 
 The following 15 expected tables are missing:
 

@@ -25,9 +25,9 @@ The following 15 expected tables are missing:
 - `trusted_contact_alert_deliveries`, `trusted_contact_provider_status_events`
 - `trusted_contact_dispatch_worker_runs`
 
-Of the 52 database functions declared by the repository migration contract, 48 are absent from the live database.
+Of the 51 database functions declared by the repository migration contract, 49 are absent from the live database; only `nearby_alerts` and `devices_within_radius` are present by name.
 
-The existing base tables are not structurally interchangeable with the current schema:
+The column-level audit found 10 required columns missing and six critical column-type mismatches. The existing base tables are not structurally interchangeable with the current schema:
 
 - `alerts.device_uuid` is `text` rather than `uuid`; `alerts.user_id` remains nullable to preserve unclaimed legacy records.
 - `device_tokens` has only the legacy token/location fields and lacks authenticated owner, active-state, platform and token lifecycle fields.

@@ -79,6 +79,9 @@ jobs:
       - name: Apply database migrations
         run: supabase --workdir backend db reset
 
+      - name: Rehearse additive legacy identity bridge with synthetic data
+        run: psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -f backend/supabase/tests/database/legacy_schema_rehearsal.sql
+
       - name: Run database security tests
         run: supabase --workdir backend test db
 
@@ -158,6 +161,9 @@ jobs:
 
       - name: Test read-only live schema compatibility audit
         run: node --test scripts/zenca-live-schema-compatibility.test.mjs
+
+      - name: Test synthetic legacy schema rehearsal contract
+        run: node --test scripts/zenca-legacy-schema-rehearsal.test.mjs
 
 
   native-android:

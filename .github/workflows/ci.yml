@@ -80,7 +80,7 @@ jobs:
         run: supabase --workdir backend db reset
 
       - name: Rehearse additive legacy identity bridge with synthetic data
-        run: psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -f backend/supabase/tests/database/legacy_schema_rehearsal.sql
+        run: psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -f backend/supabase/fixtures/legacy_schema_rehearsal.sql
 
       - name: Run database security tests
         run: supabase --workdir backend test db

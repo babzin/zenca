@@ -6,7 +6,7 @@ This phase uses only the existing GitHub repository and its disposable local Sup
 
 ## What was added
 
-- `backend/supabase/tests/database/legacy_schema_rehearsal.sql` creates temporary synthetic legacy tables inside a transaction and rolls the transaction back.
+- `backend/supabase/fixtures/legacy_schema_rehearsal.sql` creates temporary synthetic legacy tables inside a transaction and rolls the transaction back.
 - The fixture contains exactly 42 synthetic alerts, synthetic trusted contacts, and a synthetic guardian application. It contains no real names, phone numbers, user IDs, device IDs, tokens, or location data.
 - The rehearsal models the additive identity bridge by adding nullable owner columns. It asserts that every legacy row remains present and that every legacy row remains unclaimed.
 - A synthetic device-claim trigger rejects a new account attempting to claim a UUID-shaped legacy device identifier, while permitting a separate new device identifier.
